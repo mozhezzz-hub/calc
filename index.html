@@ -521,8 +521,10 @@ function connect(){
       keepalive: 30,
       reconnectPeriod: 2500,
       connectTimeout: 9000,
+      protocolVersion: 5,
       clean: false,          // 持久会话：离线期间的留言由 broker 暂存
-      protocolVersion: 4
+      // EMQX 公共服务器实测把上限锁在 6 小时（默认只有 2 小时），这里要满额
+      properties: { sessionExpiryInterval: 21600 }
     });
   } catch(e){ setConn('', '连接失败'); return; }
   net.client = c;
@@ -539,6 +541,7 @@ function connect(){
     hello(0, true);
     flushQueue();
     pub({ t:'sync', since: lastPeerTs() });   // 补一下刚才漏掉的（留言兜底）
+    setTimeout(() => flushOutbox(true), 3000);
     clearInterval(net.clearHi);
     net.clearHi = setInterval(() => hello(1, false), 25000);
   });
@@ -632,7 +635,27 @@ function teardownNet(){
   setConn('', '未连接');
 }
 
-/* 可靠投递：发出去后等对方 ack，2.5 秒没等到就重发，最多 2 次 */
+/* 发送方补发：只要我这台手机上还留着记录，对方一上线就把没送达的再发一遍。
+   broker 只存 6 小时，这一层负责更长时间的离线。 */
+let lastOutbox = 0;
+function outboxSend(m){
+  if(m.kind === 'text') pub({ t:'m', id:m.id, from: cfg.me, kind:'text', body:m.body, ts:m.ts });
+  else if(m.kind === 'img' && m.payload) pub({ t:'m', id:m.id, from: cfg.me, kind:'img', d:m.payload, ts:m.ts });
+  else if(m.kind === 'sticker' && m.sid) pub({ t:'m', id:m.id, from: cfg.me, kind:'sticker', sid:m.sid, ts:m.ts });
+  else if(m.kind === 'sticker') pub({ t:'m', id:m.id, from: cfg.me, kind:'sticker', body:m.body, ts:m.ts });
+}
+function flushOutbox(force){
+  if(!net.connected || !cfg.pass) return;
+  if(!force && now() - lastOutbox < 8000) return;
+  lastOutbox = now();
+  const pend = cfg.msgs.filter(m =>
+    m.from === 'me' && !m.deleted && (!m.status || m.status === 'sending') &&
+    now() - m.ts > 5000 &&                 // 刚发出去的别急着重发
+    now() - m.ts < 30 * 86400000);         // 30 天前的就算了
+  pend.slice(-40).forEach(outboxSend);
+}
+
+/* 可靠投递：发出去后等对方 ack，没等到就重发 */
 function pubReliable(obj){
   obj.id = obj.id || uid();
   if(!net.connected){ pub(obj); return obj.id; }
@@ -1145,7 +1168,8 @@ function onPacket(p){
     if(dirty){ saveCfg(['peer','peerAvatar']); renderMsgs(); }
     const d = $('#peerDot'), s = $('#peerState');
     if(d){ d.classList.add('on'); s.textContent = '在线'; }
-    if(!p.r) hello(1, true);   // 回个招呼，让刚上线的一方也知道我叫什么
+    if(!p.r) hello(1, true);
+    flushOutbox();          // Ta 上线了，把我这边没送达的补发一遍   // 回个招呼，让刚上线的一方也知道我叫什么
     return;
   }
   if(p.t === 'del'){

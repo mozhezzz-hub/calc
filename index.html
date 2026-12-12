@@ -285,7 +285,6 @@ input,textarea{font:inherit}
 <!-- ================= 聊天层 ================= -->
 <div id="chat" hidden>
   <div class="chat-hd">
-    <button class="ic" id="btnHome" aria-label="返回">‹</button>
     <div class="av av-hd" id="peerAv"></div>
     <div class="who">
       <div class="nm" id="peerName">对方</div>
@@ -384,13 +383,14 @@ const cfg = {
   peerAvatar: LS.get('peerAvatar', ''),
   stk:        LS.get('stk', {}),
   wall:       LS.get('wall', ''),
+  fullscreen: LS.get('fullscreen', true),
   msgs:     LS.get('msgs', [])
 };
 // 一次性迁移：旧版默认「一切后台就变计算器」，太累。改成默认关，只靠悬浮球。
 if(!LS.get('mig-ah2', false)){ cfg.autoHide = false; LS.set('autoHide', false); LS.set('mig-ah2', true); }
 
 function saveCfg(keys){
-  (keys||['secret','pass','me','peer','broker','decoy','autoHide','vib','notify','avatar','peerAvatar','stk','wall']).forEach(k=>LS.set(k,cfg[k]));
+  (keys||['secret','pass','me','peer','broker','decoy','autoHide','vib','notify','avatar','peerAvatar','stk','wall','fullscreen']).forEach(k=>LS.set(k,cfg[k]));
 }
 
 /* =========================================================
@@ -686,6 +686,33 @@ function showCalc(){
   renderCalc();
 }
 
+/* 关掉面板后，把人留在聊天界面（补回被浏览器吃掉的那条历史记录） */
+function keepInChat(){
+  if(V.view !== 'chat' || V.pushed) return;
+  V.pushed = true;
+  try { history.pushState({ chat: 1 }, ''); } catch(e){}
+}
+
+/* 全屏沉浸：手机浏览器里把地址栏隐藏掉 */
+function tryFullscreen(on){
+  try{
+    const de = document.documentElement;
+    const isFS = document.fullscreenElement || document.webkitFullscreenElement;
+    const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+                       (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) ||
+                       navigator.standalone;
+    if(on === false){
+      if(isFS && document.exitFullscreen){ const q = document.exitFullscreen(); if(q && q.catch) q.catch(()=>{}); }
+      return;
+    }
+    if(isFS || standalone) return;      // 已经装到主屏幕了，本来就是全屏
+    const req = de.requestFullscreen || de.webkitRequestFullscreen;
+    if(!req) return;
+    const q = req.call(de, { navigationUI: 'hide' });
+    if(q && q.catch) q.catch(()=>{});
+  }catch(e){}
+}
+
 function showChat(){
   V.view = 'chat';
   calcReset();                       // 每次进聊天都把计算器清干净
@@ -721,6 +748,7 @@ async function unlock(){
       return;
     }
   }
+  if(cfg.fullscreen) tryFullscreen(true);
   const missed = unread;
   showChat();
   connect();
@@ -1570,6 +1598,7 @@ function openSetup(first){
     </div>
 
     <div class="sw"><span>切到后台自动变回计算器<small>默认关。平时靠悬浮球就够了，开着会很烦</small></span><div class="tg ${cfg.autoHide?'on':''}" id="fAuto"></div></div>
+    <div class="sw"><span>全屏沉浸<small>隐藏浏览器地址栏和底部工具栏（装到主屏幕后本来就全屏）</small></span><div class="tg ${cfg.fullscreen?'on':''}" id="fFull"></div></div>
     <div class="sw"><span>来消息震动<small>不显眼，但你自己能感觉到</small></span><div class="tg ${cfg.vib?'on':''}" id="fVib"></div></div>
     <div class="sw"><span>后台弹通知<small>⚠️ 通知会显示消息内容，可能被别人看到。默认关</small></span><div class="tg ${cfg.notify?'on':''}" id="fNotify"></div></div>
 
@@ -1644,6 +1673,11 @@ function openSetup(first){
     toast(ok ? '已复制，发给 Ta' : '复制失败，手动把口令发过去吧');
   };
   $('#fAuto').onclick = () => { cfg.autoHide = !cfg.autoHide; $('#fAuto').classList.toggle('on', cfg.autoHide); };
+  $('#fFull').onclick = () => {
+    cfg.fullscreen = !cfg.fullscreen;
+    $('#fFull').classList.toggle('on', cfg.fullscreen);
+    tryFullscreen(cfg.fullscreen);
+  };
   $('#fVib').onclick = () => { cfg.vib = !cfg.vib; $('#fVib').classList.toggle('on', cfg.vib); };
   $('#fNotify').onclick = async () => {
     if(!cfg.notify){
@@ -1729,7 +1763,6 @@ function bind(){
   bindOrb();
 
   // 聊天
-  $('#btnHome').onclick = () => panic();
   $('#btnGear').onclick = () => openSetup(false);
   $('#btnEmoji').onclick = () => { openEmoji(); $('#btnEmoji').classList.toggle('on', !$('#emojiPanel').hidden); };
   $('#btnPic').onclick = () => pickAndSendImage();
@@ -1818,6 +1851,10 @@ function bind(){
   // 安卓返回键 / 浏览器返回
   addEventListener('popstate', () => {
     V.pushed = false;
+    // 有面板开着就先关面板，别一路退到计算器
+    if(!$('#actSheet').hidden){ $('#actSheet').hidden = true; keepInChat(); return; }
+    if(!$('#sheet').hidden){ $('#sheet').hidden = true; keepInChat(); return; }
+    if(!$('#emojiPanel').hidden){ closeEmoji(); keepInChat(); return; }
     if(V.view === 'chat') panic();
   });
 

@@ -890,6 +890,31 @@ function fitViewport(){
   if(kbOpen && V.view === 'chat') scrollBottom();
 }
 
+let fsArmed = false;
+function armFullscreenRetry(){
+  if(fsArmed) return;
+  fsArmed = true;
+  const retry = () => {
+    fsArmed = false;
+    document.removeEventListener('pointerdown', retry, true);
+    document.removeEventListener('touchstart', retry, true);
+    document.removeEventListener('click', retry, true);
+    if(cfg.fullscreen) setTimeout(() => tryFullscreen(true), 30);
+  };
+  document.addEventListener('pointerdown', retry, true);
+  document.addEventListener('touchstart', retry, true);
+  document.addEventListener('click', retry, true);
+  // 10 秒没人点就取消，别一直挂着
+  setTimeout(() => {
+    if(fsArmed){
+      fsArmed = false;
+      document.removeEventListener('pointerdown', retry, true);
+      document.removeEventListener('touchstart', retry, true);
+      document.removeEventListener('click', retry, true);
+    }
+  }, 10000);
+}
+
 function lockPortrait(){
   try{
     if(screen.orientation && screen.orientation.lock){
@@ -992,8 +1017,10 @@ function notifyNew(m){
   if(SWREG && SWREG.showNotification){
     try { SWREG.showNotification('新消息', opts); return; } catch(e){}
   }
-  if(typeof Notification !== 'undefined' && Notification.permission === 'granted'){
-    try{ new Notification('新消息', opts); }catch(e){}
+  if(typeof Notification !== 'undefined'){
+    try{
+      if(Notification.permission === 'granted') new Notification('新消息', opts);
+    }catch(e){}
   }
 }
 
@@ -1757,6 +1784,18 @@ function escapeToDecoy(){
 /* =========================================================
    10. 设置面板
    ========================================================= */
+function displayModeLabel(){
+  try{
+    if(document.fullscreenElement || document.webkitFullscreenElement) return '浏览器全屏';
+    if(window.matchMedia){
+      if(matchMedia('(display-mode: fullscreen)').matches) return '独立应用（全屏）';
+      if(matchMedia('(display-mode: standalone)').matches) return '独立应用';
+      if(matchMedia('(display-mode: minimal-ui)').matches) return '精简窗口';
+    }
+  }catch(e){}
+  return '普通浏览器标签';
+}
+
 function openSetup(first){
   const s = $('#sheet'), inn = $('#sheetIn');
   const paired = !!cfg.pass;
@@ -1816,7 +1855,7 @@ function openSetup(first){
     </div>
 
     <div class="sw"><span>切到后台自动变回计算器<small>默认关。平时靠悬浮球就够了，开着会很烦</small></span><div class="tg ${cfg.autoHide?'on':''}" id="fAuto"></div></div>
-    <div class="sw"><span>全屏沉浸<small>隐藏浏览器地址栏和底部工具栏（装到主屏幕后本来就全屏）</small></span><div class="tg ${cfg.fullscreen?'on':''}" id="fFull"></div></div>
+    <div class="sw"><span>全屏沉浸<small>当前：${displayModeLabel()}。装到主屏幕后点开才是真·全屏，返回键也不会退出</small></span><div class="tg ${cfg.fullscreen?'on':''}" id="fFull"></div></div>
     <div class="sw"><span>来消息震动<small>不显眼，但你自己能感觉到</small></span><div class="tg ${cfg.vib?'on':''}" id="fVib"></div></div>
     <div class="sw"><span>后台弹通知<small>⚠️ 通知会显示消息内容，可能被别人看到。默认关</small></span><div class="tg ${cfg.notify?'on':''}" id="fNotify"></div></div>
 
@@ -1899,13 +1938,23 @@ function openSetup(first){
   $('#fVib').onclick = () => { cfg.vib = !cfg.vib; $('#fVib').classList.toggle('on', cfg.vib); };
   $('#fNotify').onclick = async () => {
     if(!cfg.notify){
-      if(typeof Notification === 'undefined'){ toast('这台设备不支持通知'); return; }
-      let perm = Notification.permission;
-      if(perm === 'default'){ try { perm = await Notification.requestPermission(); } catch(e){} }
-      if(perm !== 'granted'){ toast('没给通知权限，去系统设置里开一下'); return; }
+      const hasN = (typeof Notification !== 'undefined');
+      let hasSW = false;
+      try { hasSW = !!navigator.serviceWorker; } catch(e){}
+      if(!hasN && !hasSW){
+        toast('这个浏览器不支持通知，换 Chrome 打开就能用');
+        return;
+      }
+      if(hasN){
+        try {
+          if(Notification.permission === 'default') await Notification.requestPermission();
+          if(Notification.permission === 'denied'){ toast('通知权限被拒了，去浏览器设置里开'); return; }
+        } catch(e){}
+      }
     }
     cfg.notify = !cfg.notify;
     $('#fNotify').classList.toggle('on', cfg.notify);
+    if(cfg.notify) toast('已开启');
   };
   $('#fClose').onclick = () => { s.hidden = true; };
   if($('#fWipe')) $('#fWipe').onclick = () => {
@@ -2113,12 +2162,13 @@ function bind(){
     if(V.view === 'chat') panic();
   });
 
-  // 浏览器一切页面/返回就会退出全屏，这里补回来
-  addEventListener('popstate', () => {
-    if(cfg.fullscreen) setTimeout(() => tryFullscreen(true), 150);
-  });
+  // 安卓在全屏时，返回键会被浏览器抢去「退出全屏」。
+  // 那一刻没有用户手势，requestFullscreen 会被拒绝，所以只能等下一次点屏幕时补回来。
   document.addEventListener('fullscreenchange', () => {
-    if(!document.fullscreenElement && cfg.fullscreen && V.view === 'chat') lockPortrait();
+    if(!document.fullscreenElement && cfg.fullscreen){
+      lockPortrait();
+      armFullscreenRetry();
+    }
   });
 
   addEventListener('resize', () => { placeOrb(false); fitViewport(); });

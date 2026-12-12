@@ -34,7 +34,8 @@ input,textarea{font:inherit}
 
 /* ============ 计算器 ============ */
 #calc{
-  position:fixed;inset:0;display:flex;flex-direction:column;
+  position:fixed;left:0;right:0;top:var(--app-top,0px);height:var(--app-h,100%);
+  display:flex;flex-direction:column;
   background:linear-gradient(180deg,#0c0f14 0%,#07090c 100%);
   padding:calc(env(safe-area-inset-top) + 6px) 14px calc(env(safe-area-inset-bottom) + 10px);
   z-index:10;
@@ -78,7 +79,8 @@ input,textarea{font:inherit}
 
 /* ============ 聊天 ============ */
 #chat{
-  position:fixed;inset:0;display:flex;flex-direction:column;
+  position:fixed;left:0;right:0;top:var(--app-top,0px);height:var(--app-h,100%);
+  display:flex;flex-direction:column;
   background:var(--chat-bg);color:#1b2129;z-index:20;
 }
 #chat[hidden]{display:none}
@@ -186,6 +188,7 @@ input,textarea{font:inherit}
 #sendBtn{background:var(--accent2);color:#fff;font-size:17px;font-weight:700;opacity:.35;pointer-events:none;transition:opacity .15s}
 #sendBtn.ready{opacity:1;pointer-events:auto}
 
+body.kb-open .composer{padding-bottom:8px}
 #emojiPanel{
   background:#fff;border-top:1px solid rgba(0,0,0,.07);
   max-height:38vh;overflow-y:auto;padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);
@@ -493,6 +496,13 @@ function setConn(state, text){
   s.textContent = text;
 }
 
+/* 固定的 clientId：同一个设备 + 同一个口令永远用同一个号，
+   这样 broker 才能把「你不在线时」的消息存下来，等重连再给你 */
+function stableClientId(){
+  if(!TOPIC) return 'u' + uid().replace(/[^a-z0-9]/gi, '');
+  return 'f' + hashStr(TOPIC + '|' + MYDEV) + MYDEV.replace(/[^a-z0-9]/gi, '').slice(-5);
+}
+
 function pickBroker(){
   if(cfg.broker) return cfg.broker;
   return BROKERS[net.brokerIdx % BROKERS.length];
@@ -507,11 +517,11 @@ function connect(){
   let c;
   try {
     c = mqtt.connect(url, {
-      clientId: 'u' + uid().replace(/[^a-z0-9]/gi,''),
+      clientId: stableClientId(),
       keepalive: 30,
       reconnectPeriod: 2500,
       connectTimeout: 9000,
-      clean: true,
+      clean: false,          // 持久会话：离线期间的留言由 broker 暂存
       protocolVersion: 4
     });
   } catch(e){ setConn('', '连接失败'); return; }
@@ -524,10 +534,11 @@ function connect(){
     net.connected = true;
     net.fails = 0;
     net.brokerIdx = Math.max(0, BROKERS.indexOf(url));
-    try { c.subscribe(TOPIC, { qos: 0 }); } catch(e){}
+    try { c.subscribe(TOPIC, { qos: 1 }); } catch(e){}
     setConn('', '已连接');
     hello(0, true);
     flushQueue();
+    pub({ t:'sync', since: lastPeerTs() });   // 补一下刚才漏掉的（留言兜底）
     clearInterval(net.clearHi);
     net.clearHi = setInterval(() => hello(1, false), 25000);
   });
@@ -575,6 +586,8 @@ function connect(){
   }, 1500);
 }
 
+const QOS1 = new Set(['m', 'stk', 'need', 'del', 'sync']);
+
 function hello(reply, withAvatar){
   const o = { t:'hi', me: cfg.me, ts: now(), r: reply ? 1 : 0 };
   if(withAvatar !== false && cfg.avatar) o.av = cfg.avatar;
@@ -589,7 +602,7 @@ function pub(obj, cb){
   }
   encrypt(obj).then(s => {
     if(s.length > 262144){ toast('这条数据太大，没发出去'); return; }   // 中转站单包上限 1MiB，留余量
-    net.client.publish(TOPIC, s, { qos: 0, retain: false });
+    net.client.publish(TOPIC, s, { qos: QOS1.has(obj.t) ? 1 : 0, retain: false });
     cb && cb();
   }).catch(()=>{ net.queue.push(obj); });
   return true;
@@ -623,13 +636,14 @@ function teardownNet(){
 function pubReliable(obj){
   obj.id = obj.id || uid();
   if(!net.connected){ pub(obj); return obj.id; }
+  const delays = [3000, 6000, 12000];
   const trySend = (n) => {
     pub(obj);
     const tm = setTimeout(() => {
       if(!net.pending.has(obj.id)) return;
-      if(n < 2 && net.connected) trySend(n + 1);
-      else { net.pending.delete(obj.id); markStatus(obj.id, 'failed'); }
-    }, 2500);
+      if(n < delays.length) trySend(n + 1);
+      else net.pending.delete(obj.id);   // 别再标「失败」：broker 有持久会话，晚点会送到
+    }, delays[Math.min(n, delays.length - 1)]);
     net.pending.set(obj.id, tm);
   };
   trySend(0);
@@ -841,6 +855,18 @@ function tryFullscreen(on){
   }catch(e){}
 }
 
+/* 键盘弹出时，把整个界面缩到「看得见的那块区域」，输入框就会呆在键盘上方 */
+function fitViewport(){
+  const vv = window.visualViewport;
+  if(!vv) return;
+  const root = document.documentElement;
+  root.style.setProperty('--app-h', Math.round(vv.height) + 'px');
+  root.style.setProperty('--app-top', Math.round(vv.offsetTop) + 'px');
+  const kbOpen = vv.height < window.innerHeight - 120;
+  document.body.classList.toggle('kb-open', kbOpen);
+  if(kbOpen && V.view === 'chat') scrollBottom();
+}
+
 function lockPortrait(){
   try{
     if(screen.orientation && screen.orientation.lock){
@@ -931,13 +957,21 @@ function addMsg(m){
 /* 后台/锁屏通知（默认关闭，设置里可开） */
 function notifyNew(m){
   if(!cfg.notify) return;
-  if(typeof Notification === 'undefined') return;
-  if(Notification.permission !== 'granted') return;
+  if(V.view !== 'chat') return;        // 在计算器界面绝不弹通知（防被抓）
   let body = '有新消息';
   if(m.kind === 'text') body = m.body.slice(0, 60);
   else if(m.kind === 'audio') body = '[语音]';
+  else if(m.kind === 'img') body = '[图片]';
   else if(m.kind === 'sticker') body = '[表情]';
-  try{ new Notification('新消息', { body, tag: 'calc-msg', silent: true }); }catch(e){}
+  if(m.from === 'me') return;
+
+  const opts = { body, tag: 'calc-msg', silent: true, icon: './icon-192.png' };
+  if(SWREG && SWREG.showNotification){
+    try { SWREG.showNotification('新消息', opts); return; } catch(e){}
+  }
+  if(typeof Notification !== 'undefined' && Notification.permission === 'granted'){
+    try{ new Notification('新消息', opts); }catch(e){}
+  }
 }
 
 function displayName(){ return cfg.remark || cfg.peer || '对方'; }
@@ -1117,6 +1151,19 @@ function onPacket(p){
   if(p.t === 'del'){
     const m = cfg.msgs.find(x => x.id === p.id);
     if(m && !m.deleted){ m.deleted = true; m.body = ''; m.payload = null; saveMsgs(); if(V.view === 'chat') renderMsgs(); }
+    return;
+  }
+  if(p.t === 'sync'){
+    const since = p.since || 0;
+    const back = cfg.msgs
+      .filter(x => x.from === 'me' && !x.deleted && x.ts > since)
+      .slice(-30);
+    back.forEach(x => {
+      if(x.kind === 'text') pub({ t:'m', id:x.id, from: cfg.me, kind:'text', body:x.body, ts:x.ts });
+      else if(x.kind === 'img' && x.payload) pub({ t:'m', id:x.id, from: cfg.me, kind:'img', d:x.payload, ts:x.ts });
+      else if(x.kind === 'sticker' && x.sid) pub({ t:'m', id:x.id, from: cfg.me, kind:'sticker', sid:x.sid, ts:x.ts });
+      else if(x.kind === 'sticker') pub({ t:'m', id:x.id, from: cfg.me, kind:'sticker', body:x.body, ts:x.ts });
+    });
     return;
   }
   if(p.t === 'seen'){ markAllRead(p.ts || 0); return; }
@@ -2050,7 +2097,21 @@ function bind(){
     if(!document.fullscreenElement && cfg.fullscreen && V.view === 'chat') lockPortrait();
   });
 
-  addEventListener('resize', () => placeOrb(false));
+  addEventListener('resize', () => { placeOrb(false); fitViewport(); });
+  addEventListener('orientationchange', () => setTimeout(fitViewport, 250));
+
+  if(window.visualViewport){
+    window.visualViewport.addEventListener('resize', fitViewport);
+    window.visualViewport.addEventListener('scroll', fitViewport);
+  }
+  // 输入框获得焦点后，等键盘动画结束再把消息列表拉到底
+  const inputEl = $('#input');
+  if(inputEl){
+    inputEl.addEventListener('focus', () => {
+      setTimeout(() => { fitViewport(); scrollBottom(); }, 320);
+      setTimeout(scrollBottom, 620);
+    });
+  }
 }
 
 /* =========================================================
@@ -2059,6 +2120,7 @@ function bind(){
 async function boot(){
   renderCalc();
   bind();
+  fitViewport();
 
   // 链接里带口令（读完立刻从地址栏抹掉，别留在历史和截图里）
   const h = location.hash;
@@ -2089,9 +2151,13 @@ async function boot(){
 }
 
 /* Service Worker：让浏览器允许「安装到主屏幕」，并且断网也能打开外壳 */
+let SWREG = null;
 if('serviceWorker' in navigator && location.protocol === 'https:'){
   addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js')
+      .then(r => { SWREG = r; })
+      .catch(() => {});
+    navigator.serviceWorker.ready.then(r => { SWREG = r; }).catch(() => {});
   });
 }
 

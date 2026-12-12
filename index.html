@@ -329,7 +329,7 @@ body.kb-open .composer{padding-bottom:8px}
   </div>
   <div class="msgs" id="msgs"></div>
   <div class="composer">
-    <button class="cbtn" id="btnPanels" aria-label="表情包">⊞</button>
+    <button class="cbtn" id="btnPanels" aria-label="发图片">🖼</button>
     <div class="iwrap">
       <textarea id="input" rows="1" placeholder="发消息或按住说话…" enterkeyhint="send"></textarea>
       <button class="cbtn in" id="btnMic" aria-label="语音">🎤</button>
@@ -429,13 +429,15 @@ const cfg = {
   wall:       LS.get('wall', ''),
   fullscreen: LS.get('fullscreen', true),
   remark:     LS.get('remark', ''),
+  pushUrl:    LS.get('pushUrl', ''),
+  pushOn:     LS.get('pushOn', false),
   msgs:     LS.get('msgs', [])
 };
 // 一次性迁移：旧版默认「一切后台就变计算器」，太累。改成默认关，只靠悬浮球。
 if(!LS.get('mig-ah2', false)){ cfg.autoHide = false; LS.set('autoHide', false); LS.set('mig-ah2', true); }
 
 function saveCfg(keys){
-  (keys||['secret','pass','me','peer','broker','decoy','autoHide','vib','notify','avatar','peerAvatar','stk','wall','fullscreen','remark']).forEach(k=>LS.set(k,cfg[k]));
+  (keys||['secret','pass','me','peer','broker','decoy','autoHide','vib','notify','avatar','peerAvatar','stk','wall','fullscreen','remark','pushUrl','pushOn']).forEach(k=>LS.set(k,cfg[k]));
 }
 
 /* =========================================================
@@ -1024,6 +1026,89 @@ function notifyNew(m){
   }
 }
 
+/* ---------- Web Push（iPhone 关掉页面也能收到通知） ---------- */
+function b64ToU8(str){
+  const pad = '='.repeat((4 - (str.length % 4)) % 4);
+  const b = atob((str + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  const out = new Uint8Array(b.length);
+  for(let i=0;i<b.length;i++) out[i] = b.charCodeAt(i);
+  return out;
+}
+function pushBase(){ return (cfg.pushUrl || '').trim().replace(/\/+$/, ''); }
+
+async function pushSubscribe(){
+  const base = pushBase();
+  if(!base){ toast('先填推送服务地址'); return false; }
+  if(!('serviceWorker' in navigator) || !('PushManager' in window)){
+    toast('这个浏览器不支持推送。苹果要用 Safari 加到主屏幕后再试');
+    return false;
+  }
+  try{
+    // 先把权限要下来（必须在用户点击的手势里，先联网会丢掉手势）
+    if(typeof Notification !== 'undefined'){
+      let perm = Notification.permission;
+      if(perm === 'default') perm = await Notification.requestPermission();
+      if(perm !== 'granted'){ toast('没给通知权限，去系统设置里打开'); return false; }
+    }
+    const reg = await navigator.serviceWorker.ready;
+    const r = await fetch(base + '/', { cache: 'no-store' });
+    const info = await r.json();
+    if(!info.publicKey) throw new Error('服务端没返回公钥');
+    let sub = await reg.pushManager.getSubscription();
+    if(!sub){
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: b64ToU8(info.publicKey)
+      });
+    }
+    const res = await fetch(base + '/sub', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ topic: TOPIC, sub: sub.toJSON(), dev: MYDEV })
+    });
+    const j = await res.json();
+    if(!j.ok) throw new Error(j.error || '订阅失败');
+    cfg.pushOn = true;
+    saveCfg(['pushOn']);
+    return true;
+  }catch(e){
+    toast('订阅失败：' + (e.message || '未知错误'));
+    return false;
+  }
+}
+
+async function pushUnsubscribe(){
+  const base = pushBase();
+  try{
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if(sub){
+      if(base) fetch(base + '/sub/remove', {
+        method:'POST', headers:{'content-type':'application/json'},
+        body: JSON.stringify({ topic: TOPIC, endpoint: sub.endpoint })
+      }).catch(()=>{});
+      await sub.unsubscribe().catch(()=>{});
+    }
+  }catch(e){}
+  cfg.pushOn = false;
+  saveCfg(['pushOn']);
+}
+
+let lastPush = 0;
+function notifyPush(){
+  if(!cfg.pushOn) return;
+  const base = pushBase();
+  if(!base || !TOPIC) return;
+  if(now() - lastPush < 2500) return;
+  lastPush = now();
+  try{
+    fetch(base + '/notify', {
+      method:'POST', headers:{'content-type':'application/json'},
+      body: JSON.stringify({ topic: TOPIC, dev: MYDEV, title: '有新消息', body: '打开看一下吧' })
+    }).catch(()=>{});
+  }catch(e){}
+}
+
 function displayName(){ return cfg.remark || cfg.peer || '对方'; }
 
 function renderMsgs(){
@@ -1331,6 +1416,7 @@ function sendText(){
   const id = uid();
   addMsg({ id, from:'me', kind:'text', body:text, ts: now(), status:'sending' });
   pubReliable({ t:'m', id, from: cfg.me, kind:'text', body:text, ts: now() });
+  notifyPush();
   ta.value = ''; ta.style.height = 'auto'; syncSend();
 }
 
@@ -1338,6 +1424,7 @@ function sendSticker(em){
   const id = uid();
   addMsg({ id, from:'me', kind:'sticker', body:em, ts: now(), status:'sending' });
   pubReliable({ t:'m', id, from: cfg.me, kind:'sticker', body:em, ts: now() });
+  notifyPush();
 }
 
 function recallMsg(id){
@@ -1380,9 +1467,14 @@ function sendImage(data){
   const id = uid();
   addMsg({ id, from:'me', kind:'img', payload: data, ts: now(), status:'sending' });
   pubReliable({ t:'m', id, from: cfg.me, kind:'img', d: data, ts: now() });
+  notifyPush();
 }
 function pickAndSendImage(){
   pickImageFile(f => {
+    if(f.type && f.type.indexOf('video') === 0){
+      toast('视频太大，这条路传不了（中转站单条上限 256KB），可以发图片或者贴个链接');
+      return;
+    }
     const tries = [[720,0.72],[480,0.62],[360,0.52],[280,0.45]];
     let i = 0;
     const go = () => {
@@ -1402,6 +1494,7 @@ function sendStickerId(sid){
   const id = uid();
   addMsg({ id, from:'me', kind:'sticker', sid, ts: now(), status:'sending' });
   pubReliable({ t:'m', id, from: cfg.me, kind:'sticker', sid, ts: now() });
+  notifyPush();
 }
 
 /* 选一张图 → 压到指定尺寸 → dataURL */
@@ -1681,6 +1774,9 @@ function openEmoji(forceOpen){
   const p = $('#emojiPanel');
   if(!p) return;
   if(!forceOpen && !p.hidden){ closeEmoji(); return; }
+  // 打开表情面板时把键盘收起来，否则面板会被夹在输入框和键盘中间
+  const ta0 = $('#input');
+  if(ta0){ try{ ta0.blur(); }catch(e){} }
   const tabs =
     '<div class="emo-tabs">'+
       '<button class="emo-tab '+(emoTab==='emo'?'act':'')+'" data-tb="emo">表情</button>'+
@@ -1859,6 +1955,16 @@ function openSetup(first){
     <div class="sw"><span>来消息震动<small>不显眼，但你自己能感觉到</small></span><div class="tg ${cfg.vib?'on':''}" id="fVib"></div></div>
     <div class="sw"><span>后台弹通知<small>⚠️ 通知会显示消息内容，可能被别人看到。默认关</small></span><div class="tg ${cfg.notify?'on':''}" id="fNotify"></div></div>
 
+    <button class="btn ghost" id="fInstall" style="margin-bottom:4px">添加到主屏幕（变成独立 App）</button>
+    <p class="hint" style="margin:0 0 6px">装到主屏幕后：没有地址栏、没有浏览器提示、返回键也不会退出全屏。这是最像真 App 的用法。</p>
+
+    <div class="sec-t">iPhone 推送（可选）</div>
+    <div class="fld">
+      <input type="url" id="fPushUrl" value="${esc(cfg.pushUrl)}" placeholder="推送服务地址，例如 https://calc-push.xxx.workers.dev">
+      <button class="mini" id="fPushBtn" style="width:100%;margin-top:8px">${cfg.pushOn ? '已订阅 · 点此退订' : '订阅这台设备的通知'}</button>
+      <div id="fPushMsg" style="font-size:12px;color:#8b95a3;margin-top:6px;line-height:1.5"></div>
+    </div>
+
     <div class="sec-t">中转服务器</div>
     <div class="fld">
       <input type="text" id="fBroker" value="${esc(cfg.broker)}" placeholder="${BROKERS[0]}（留空自动选）">
@@ -1907,6 +2013,22 @@ function openSetup(first){
     cfg.msgs = []; saveMsgs(); renderMsgs();
     $('#sheet').hidden = true;
     toast('已清空');
+  };
+
+  $('#fPushBtn').onclick = async () => {
+    cfg.pushUrl = $('#fPushUrl').value.trim();
+    saveCfg(['pushUrl']);
+    const btn = $('#fPushBtn'), msg = $('#fPushMsg');
+    if(cfg.pushOn){
+      await pushUnsubscribe();
+      btn.textContent = '订阅这台设备的通知';
+      if(msg) msg.textContent = '已退订';
+      return;
+    }
+    btn.textContent = '订阅中…';
+    const ok = await pushSubscribe();
+    btn.textContent = ok ? '已订阅 · 点此退订' : '订阅这台设备的通知';
+    if(msg) msg.textContent = ok ? '订阅成功，关掉页面也能收到通知了' : '订阅失败，检查地址和权限';
   };
 
   $('#fGen').onclick = gen;
@@ -1964,6 +2086,25 @@ function openSetup(first){
     try { location.reload(); } catch(e){}
   };
 
+  const instBtn = $('#fInstall');
+  if(instBtn) instBtn.onclick = async () => {
+    if(installPrompt){
+      try{
+        installPrompt.prompt();
+        const r = await installPrompt.userChoice;
+        installPrompt = null;
+        instBtn.textContent = (r && r.outcome === 'accepted') ? '已经添加过了' : '添加到主屏幕（变成独立 App）';
+        return;
+      }catch(e){}
+    }
+    const iOS = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+    if(iOS){
+      alert('iPhone 上要手动添加：\n\n1. 确认是用 Safari 打开的\n2. 点底部中间的「分享」按钮\n3. 往下滑，找到「添加到主屏幕」\n4. 名字改成「计算器」→ 添加');
+    } else {
+      alert('这个浏览器不支持一键安装。\n\n请点浏览器右上角的菜单（⋮）\n→ 选「添加到主屏幕」或「安装应用」\n→ 名字改成「计算器」');
+    }
+  };
+
   $('#fSave').onclick = async () => {
     const me = $('#fMe').value.trim();
     let pass = $('#fPass').value.trim();
@@ -1978,6 +2119,7 @@ function openSetup(first){
 
     cfg.me = me; cfg.pass = pass; cfg.secret = secret;
     cfg.remark = ($('#fRemark').value || '').trim();
+    cfg.pushUrl = ($('#fPushUrl').value || '').trim();
     cfg.decoy = $('#fDecoy').value.trim() || 'https://www.baidu.com';
     cfg.broker = newBroker;
     saveCfg();
@@ -2054,7 +2196,7 @@ function bind(){
     if(!$('#emojiPanel').hidden){ closeEmoji(); }
     else { closeMore(); openEmoji(true); }
   };
-  $('#btnPanels').onclick = () => { emoTab = 'stk'; closeMore(); openEmoji(true); };
+  $('#btnPanels').onclick = () => { closeMore(); closeEmoji(); pickAndSendImage(); };
   $('#btnMore').onclick = () => {
     const p = $('#morePanel');
     if(!p) return;
@@ -2182,6 +2324,10 @@ function bind(){
   const inputEl = $('#input');
   if(inputEl){
     inputEl.addEventListener('focus', () => {
+      // 点输入框就该收掉表情/更多面板，让键盘上来
+      closeEmoji();
+      const mp = $('#morePanel');
+      if(mp) mp.hidden = true;
       setTimeout(() => { fitViewport(); scrollBottom(); }, 320);
       setTimeout(scrollBottom, 620);
     });
@@ -2225,6 +2371,14 @@ async function boot(){
 }
 
 /* Service Worker：让浏览器允许「安装到主屏幕」，并且断网也能打开外壳 */
+/* 浏览器给的安装提示（安卓 Chrome 支持一键安装；iOS 没有 API，只能给引导） */
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installPrompt = e;
+});
+window.addEventListener('appinstalled', () => { installPrompt = null; });
+
 let SWREG = null;
 if('serviceWorker' in navigator && location.protocol === 'https:'){
   addEventListener('load', () => {

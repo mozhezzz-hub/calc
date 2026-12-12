@@ -91,10 +91,15 @@ input,textarea{font:inherit}
 
 .msgs{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 10px 6px;display:flex;flex-direction:column;gap:8px}
 .msgs.sys{background:var(--chat-bg)}
-.row{display:flex;max-width:100%}
-.row.me{justify-content:flex-end}
+.row{display:flex;gap:7px;align-items:flex-start;max-width:100%;justify-content:flex-start}
+.row.me{flex-direction:row-reverse}
+.av{width:32px;height:32px;border-radius:50%;flex:none;background:#e6ebf3;display:flex;
+  align-items:center;justify-content:center;font-size:16px;font-weight:600;color:#6b7787;
+  overflow:hidden;line-height:1;user-select:none}
+.av img{width:100%;height:100%;object-fit:cover;display:block}
+.av-hd{width:30px;height:30px;font-size:15px;margin-right:8px}
 .bub{
-  max-width:76%;padding:9px 12px;border-radius:16px;
+  max-width:70%;padding:9px 12px;border-radius:16px;
   background:var(--chat-you);box-shadow:0 1px 2px rgba(16,24,40,.07);
   font-size:15.5px;line-height:1.45;word-break:break-word;white-space:pre-wrap;
   position:relative;
@@ -108,6 +113,31 @@ input,textarea{font:inherit}
 .bub.big{background:transparent;box-shadow:none;padding:0}
 .bub.big .em{font-size:46px;line-height:1.1}
 .bub.big .tm{color:#b3bcc8}
+.bub.stk{background:transparent;box-shadow:none;padding:0}
+.bub.stk img{display:block;max-width:132px;max-height:132px;border-radius:12px}
+.bub.stk .tm{color:#b3bcc8}
+.emo-grid.stk{grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:8px}
+.emo-grid.stk button{height:62px;border-radius:12px;background:#f4f6fa;overflow:hidden}
+.emo-grid.stk button img{width:100%;height:100%;object-fit:cover;display:block}
+.emo-grid.stk .stk-add{font-size:26px;color:#9aa4b2;border:1.5px dashed #d3dae4;background:#fff}
+.emo-hint{font-size:11.5px;color:#9aa4b2;text-align:center;padding:8px 0 2px}
+.avrow{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.av-big{width:56px;height:56px;font-size:26px;background:#eef1f6}
+.avgrid{display:flex;flex-wrap:wrap;gap:7px}
+.avgrid button{width:38px;height:38px;border-radius:50%;background:#f1f3f7;font-size:19px;
+  display:flex;align-items:center;justify-content:center}
+.avgrid button.act{background:#e4edfb;box-shadow:0 0 0 2px #9dc2f5 inset}
+.msgs{background-repeat:no-repeat;background-size:cover;background-position:center}
+.bub.pic{background:transparent;box-shadow:none;padding:0}
+.bub.pic img{display:block;max-width:186px;border-radius:12px}
+.bub.pic .tm{color:#8f99a6;text-align:right;padding-top:3px}
+.act{display:flex;flex-direction:column;gap:8px}
+.act-btn{padding:14px;border-radius:14px;background:#f4f6fa;font-size:15.5px;color:#2b3440;text-align:center}
+.act-btn:active{background:#e9edf4}
+.act-btn.danger{background:#ffecec;color:#d33}
+.wallgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.wallgrid button{height:44px;border-radius:10px;border:2px solid transparent;background:#eef1f6;background-size:cover;background-position:center}
+.wallgrid button.act{border-color:#9dc2f5}
 .notice{align-self:center;font-size:11.5px;color:#98a2af;background:rgba(0,0,0,.045);padding:4px 10px;border-radius:20px;max-width:90%;text-align:center}
 .audio-bub{display:flex;align-items:center;gap:9px;min-width:120px;cursor:pointer}
 .audio-bub .pl{width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.09);display:flex;align-items:center;justify-content:center;font-size:13px;flex:none}
@@ -256,6 +286,7 @@ input,textarea{font:inherit}
 <div id="chat" hidden>
   <div class="chat-hd">
     <button class="ic" id="btnHome" aria-label="返回">‹</button>
+    <div class="av av-hd" id="peerAv"></div>
     <div class="who">
       <div class="nm" id="peerName">对方</div>
       <div class="st"><i class="dot" id="peerDot"></i><span id="peerState">未连接</span></div>
@@ -265,6 +296,7 @@ input,textarea{font:inherit}
   <div class="msgs" id="msgs"></div>
   <div class="composer">
     <button class="cbtn" id="btnEmoji" aria-label="表情">😊</button>
+    <button class="cbtn" id="btnPic" aria-label="发图片">🖼</button>
     <textarea id="input" rows="1" placeholder="说点什么…" enterkeyhint="send"></textarea>
     <button class="cbtn" id="btnMic" aria-label="语音">🎤</button>
     <button class="cbtn" id="sendBtn" aria-label="发送">↑</button>
@@ -278,6 +310,11 @@ input,textarea{font:inherit}
 <!-- ================= 设置面板 ================= -->
 <div class="sheet" id="sheet" hidden>
   <div class="sheet-in" id="sheetIn"></div>
+</div>
+
+<!-- 长按消息的操作菜单 -->
+<div class="sheet" id="actSheet" hidden>
+  <div class="sheet-in" id="actIn"></div>
 </div>
 
 <div id="toast"></div>
@@ -340,13 +377,20 @@ const cfg = {
   peer:     LS.get('peer', ''),
   broker:   LS.get('broker', ''),
   decoy:    LS.get('decoy', 'https://www.baidu.com'),
-  autoHide: LS.get('autoHide', true),
+  autoHide: LS.get('autoHide', false),
   vib:      LS.get('vib', false),
   notify:   LS.get('notify', false),
+  avatar:     LS.get('avatar', ''),
+  peerAvatar: LS.get('peerAvatar', ''),
+  stk:        LS.get('stk', {}),
+  wall:       LS.get('wall', ''),
   msgs:     LS.get('msgs', [])
 };
+// 一次性迁移：旧版默认「一切后台就变计算器」，太累。改成默认关，只靠悬浮球。
+if(!LS.get('mig-ah2', false)){ cfg.autoHide = false; LS.set('autoHide', false); LS.set('mig-ah2', true); }
+
 function saveCfg(keys){
-  (keys||['secret','pass','me','peer','broker','decoy','autoHide','vib','notify']).forEach(k=>LS.set(k,cfg[k]));
+  (keys||['secret','pass','me','peer','broker','decoy','autoHide','vib','notify','avatar','peerAvatar','stk','wall']).forEach(k=>LS.set(k,cfg[k]));
 }
 
 /* =========================================================
@@ -440,10 +484,10 @@ function connect(){
     net.brokerIdx = Math.max(0, BROKERS.indexOf(url));
     try { c.subscribe(TOPIC, { qos: 0 }); } catch(e){}
     setConn('', '已连接');
-    hello();
+    hello(0, true);
     flushQueue();
     clearInterval(net.clearHi);
-    net.clearHi = setInterval(() => hello(1), 25000);
+    net.clearHi = setInterval(() => hello(1, false), 25000);
   });
 
   c.on('reconnect', () => { if(!alive()) return; net.connected = false; clearInterval(net.clearHi); setConn('', '重连中…'); });
@@ -489,8 +533,10 @@ function connect(){
   }, 1500);
 }
 
-function hello(reply){
-  pub({ t:'hi', me: cfg.me, ts: now(), r: reply ? 1 : 0 });
+function hello(reply, withAvatar){
+  const o = { t:'hi', me: cfg.me, ts: now(), r: reply ? 1 : 0 };
+  if(withAvatar !== false && cfg.avatar) o.av = cfg.avatar;
+  pub(o);
 }
 
 function pub(obj, cb){
@@ -648,8 +694,10 @@ function showChat(){
   $('#orb').hidden = false;
   placeOrb(true);
   renderMsgs();
+  applyWall();
   scrollBottom();
   updateUnread();
+  sendSeen();
   if(!V.pushed){ V.pushed = true; try { history.pushState({ chat:1 }, ''); } catch(e){} }
 }
 
@@ -690,7 +738,7 @@ function saveMsgs(){
   let budget = 800 * 1024, out = [];
   for(let i = cfg.msgs.length - 1; i >= 0; i--){
     const m = cfg.msgs[i];
-    if(m.kind === 'audio' && m.payload){
+    if((m.kind === 'audio' || m.kind === 'img') && m.payload){
       budget -= m.payload.length;
       if(budget < 0) out.push(Object.assign({}, m, { payload:null }));
       else out.push(m);
@@ -727,10 +775,23 @@ function notifyNew(m){
 function renderMsgs(){
   const box = $('#msgs');
   if(!box) return;
-  const parts = cfg.msgs.map(m => bubbleHTML(m));
+  let lastDay = '';
+  const parts = cfg.msgs.map(m => {
+    const d = dayStr(m.ts);
+    const sep = (d !== lastDay) ? '<div class="notice">' + d + '</div>' : '';
+    lastDay = d;
+    return sep + bubbleHTML(m);
+  });
   box.innerHTML = parts.join('') || '<div class="notice">配对成功后，这里就是你们的小窝 🐟</div>';
+  applyWall();
   const n = $('#peerName');
   if(n) n.textContent = cfg.peer || '对方';
+  const pa = $('#peerAv');
+  if(pa){
+    pa.innerHTML = (cfg.peerAvatar && cfg.peerAvatar.slice(0,5) === 'data:')
+      ? '<img src="' + esc(cfg.peerAvatar) + '" alt="">'
+      : esc(cfg.peerAvatar || String(cfg.peer || '').trim().slice(0,1));
+  }
 }
 
 function timeStr(ts){
@@ -738,56 +799,128 @@ function timeStr(ts){
   return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
 }
 
+function avatarHTML(a, extra, fb){
+  const cls = 'av' + (extra ? ' ' + extra : '');
+  if(!a){
+    const ch = String(fb || '').trim().slice(0, 1);
+    return '<div class="'+cls+'">'+esc(ch)+'</div>';
+  }
+  if(a.slice(0,5) === 'data:') return '<div class="'+cls+'"><img src="'+esc(a)+'" alt=""></div>';
+  return '<div class="'+cls+'">'+esc(a)+'</div>';
+}
+
 function bubbleHTML(m){
   const mine = m.from === 'me';
+  if(m.deleted){
+    return '<div class="notice">' + (mine ? '你撤回了一条消息' : '对方撤回了一条消息') + '</div>';
+  }
   const cls = mine ? 'row me' : 'row you';
   const mid = m.id ? ' data-mid="' + esc(m.id) + '"' : '';
   const tick = tickHTML(m);
+  const av = avatarHTML(mine ? cfg.avatar : cfg.peerAvatar, '', mine ? cfg.me : cfg.peer);
+  let body;
+
   if(m.kind === 'audio'){
     const dur = m.dur ? Math.round(m.dur) : 0;
     if(!m.payload){
-      return '<div class="'+cls+'"><div class="bub"'+mid+'><span style="color:#98a2af;font-size:13px">🎤 语音已清理</span><div class="tm">'+timeStr(m.ts)+tick+'</div></div></div>';
+      body = '<div class="bub"'+mid+'><span style="color:#98a2af;font-size:13px">🎤 语音已清理</span><div class="tm">'+timeStr(m.ts)+tick+'</div></div>';
+    } else {
+      let bars = '';
+      for(let i=0;i<14;i++){
+        const h = 5 + ((i*7 + (m.ts % 13)) % 12);
+        bars += '<i style="height:'+h+'px"></i>';
+      }
+      body = '<div class="bub"'+mid+'><div class="audio-bub" data-aid="'+esc(m.id)+'">'+
+        '<div class="pl">▶</div><div class="bar">'+bars+'</div><div class="dur">'+dur+'"</div></div>'+
+        '<div class="tm">'+timeStr(m.ts)+tick+'</div></div>';
     }
-    let bars = '';
-    for(let i=0;i<14;i++){
-      const h = 5 + ((i*7 + (m.ts % 13)) % 12);
-      bars += '<i style="height:'+h+'px"></i>';
+  } else if(m.kind === 'img'){
+    if(m.payload){
+      body = '<div class="bub pic"'+mid+'><img src="'+esc(m.payload)+'" alt="图片"><div class="tm">'+timeStr(m.ts)+tick+'</div></div>';
+    } else {
+      body = '<div class="bub"'+mid+'><span style="color:#98a2af;font-size:13px">🖼 图片已清理</span><div class="tm">'+timeStr(m.ts)+tick+'</div></div>';
     }
-    return '<div class="'+cls+'"><div class="bub"'+mid+'><div class="audio-bub" data-aid="'+esc(m.id)+'">'+
-      '<div class="pl">▶</div><div class="bar">'+bars+'</div><div class="dur">'+dur+'"</div></div>'+
-      '<div class="tm">'+timeStr(m.ts)+tick+'</div></div></div>';
+  } else if(m.kind === 'sticker' && m.sid){
+    const url = cfg.stk[m.sid];
+    if(url){
+      body = '<div class="bub stk"'+mid+'><img src="'+esc(url)+'" alt="表情"><div class="tm">'+timeStr(m.ts)+tick+'</div></div>';
+    } else {
+      needSticker(m.sid);
+      body = '<div class="bub"'+mid+'><span style="color:#98a2af;font-size:13px">🧩 正在接收表情…</span><div class="tm">'+timeStr(m.ts)+tick+'</div></div>';
+    }
+  } else if(m.kind === 'sticker'){
+    body = '<div class="bub big"'+mid+'><div class="em">'+esc(m.body)+'</div><div class="tm">'+timeStr(m.ts)+tick+'</div></div>';
+  } else {
+    body = '<div class="bub"'+mid+'>'+esc(m.body)+'<div class="tm">'+timeStr(m.ts)+tick+'</div></div>';
   }
-  if(m.kind === 'sticker'){
-    return '<div class="'+cls+'"><div class="bub big"'+mid+'><div class="em">'+esc(m.body)+'</div><div class="tm">'+timeStr(m.ts)+tick+'</div></div></div>';
-  }
-  return '<div class="'+cls+'"><div class="bub"'+mid+'>'+esc(m.body)+'<div class="tm">'+timeStr(m.ts)+tick+'</div></div></div>';
+  return '<div class="'+cls+'">'+av+body+'</div>';
 }
 
 function tickHTML(m){
   if(m.from !== 'me') return '';
   if(m.status === 'failed') return '<span class="tick bad">⚠</span>';
+  if(m.status === 'read') return '<span class="tick ok">已读</span>';
   if(m.status === 'delivered') return '<span class="tick ok">✓✓</span>';
   return '<span class="tick">✓</span>';
 }
 
 /* 只改那一条的勾，避免整表重绘 */
+const STATUS_RANK = { sending:0, failed:-1, delivered:1, read:2 };
 function markStatus(id, st){
   const m = cfg.msgs.find(x => x.id === id);
   if(!m || m.status === st) return;
+  if(st !== 'failed' && (STATUS_RANK[m.status] || 0) >= (STATUS_RANK[st] || 0)) return;
   m.status = st;
   saveMsgs();
   const el = document.querySelector('.bub[data-mid="' + id + '"] .tick');
   if(el){
-    if(st === 'delivered'){ el.className = 'tick ok'; el.textContent = '✓✓'; }
+    if(st === 'read'){ el.className = 'tick ok'; el.textContent = '已读'; }
+    else if(st === 'delivered'){ el.className = 'tick ok'; el.textContent = '✓✓'; }
     else if(st === 'failed'){ el.className = 'tick bad'; el.textContent = '⚠'; }
   }
 }
 
-function scrollBottom(){
-  const box = $('#msgs');
-  if(box) requestAnimationFrame(()=>{ box.scrollTop = box.scrollHeight; });
+/* 「已读」：对方看到消息后回一个时间戳，把自己这边更早的自己的消息都标成已读 */
+function markAllRead(ts){
+  let changed = false;
+  cfg.msgs.forEach(m => {
+    if(m.from === 'me' && m.ts <= ts && m.status !== 'read'){
+      m.status = 'read'; changed = true;
+      const el = document.querySelector('.bub[data-mid="'+m.id+'"] .tick');
+      if(el){ el.className = 'tick ok'; el.textContent = '已读'; }
+    }
+  });
+  if(changed) saveMsgs();
+}
+function lastPeerTs(){
+  let t = 0;
+  cfg.msgs.forEach(m => { if(m.from === 'peer' && m.ts > t) t = m.ts; });
+  return t;
+}
+function sendSeen(){
+  if(V.view !== 'chat') return;
+  const t = lastPeerTs();
+  if(t) pub({ t:'seen', ts: t });
 }
 
+/* 表情包：按内容算 id，对方没有就向发的人要一次 */
+const needAsked = new Set();
+function hashStr(str){
+  let h = 5381;
+  for(let i=0;i<str.length;i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+function needSticker(sid){
+  if(needAsked.has(sid)) return;
+  needAsked.add(sid);
+  pub({ t:'need', sid });
+  setTimeout(() => needAsked.delete(sid), 20000);
+}
+
+function scrollBottom(){
+  const box = $('#msgs');
+  if(box) requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
+}
 function updateUnread(){
   const b = $('#orbBadge');
   if(!b) return;
@@ -802,10 +935,32 @@ function onPacket(p){
   if(p.d && p.d === MYDEV) return;   // 自己发的回声，丢掉
   net.peerSeen = now();
   if(p.t === 'hi'){
-    if(p.me && p.me !== cfg.peer){ cfg.peer = p.me; saveCfg(['peer']); renderMsgs(); }
+    let dirty = false;
+    if(p.me && p.me !== cfg.peer){ cfg.peer = p.me; dirty = true; }
+    if(p.av && p.av !== cfg.peerAvatar){ cfg.peerAvatar = p.av; dirty = true; }
+    if(dirty){ saveCfg(['peer','peerAvatar']); renderMsgs(); }
     const d = $('#peerDot'), s = $('#peerState');
     if(d){ d.classList.add('on'); s.textContent = '在线'; }
-    if(!p.r) hello(1);   // 回个招呼，让刚上线的一方也知道我叫什么
+    if(!p.r) hello(1, true);   // 回个招呼，让刚上线的一方也知道我叫什么
+    return;
+  }
+  if(p.t === 'del'){
+    const m = cfg.msgs.find(x => x.id === p.id);
+    if(m && !m.deleted){ m.deleted = true; m.body = ''; m.payload = null; saveMsgs(); if(V.view === 'chat') renderMsgs(); }
+    return;
+  }
+  if(p.t === 'seen'){ markAllRead(p.ts || 0); return; }
+  if(p.t === 'need'){
+    const d = cfg.stk[p.sid];
+    if(d) pub({ t:'stk', sid: p.sid, d });
+    return;
+  }
+  if(p.t === 'stk'){
+    if(p.sid && p.d && !cfg.stk[p.sid]){
+      cfg.stk[p.sid] = p.d;
+      saveCfg(['stk']);
+      if(V.view === 'chat') renderMsgs();
+    }
     return;
   }
   if(p.t === 'ack'){
@@ -825,9 +980,17 @@ function onPacket(p){
       collectAudio(p);
       return;
     }
+    if(p.kind === 'img'){
+      if(dedupe(p.id)) return;
+      addMsg({ id:p.id, from:'peer', kind:'img', payload: p.d || null, ts:p.ts });
+      ping();
+      if(V.view === 'chat' && !document.hidden) sendSeen();
+      return;
+    }
     if(dedupe(p.id)) return;
-    addMsg({ id:p.id, from:'peer', kind:p.kind || 'text', body:p.body, ts:p.ts });
+    addMsg({ id:p.id, from:'peer', kind:p.kind || 'text', body:p.body, sid:p.sid, ts:p.ts });
     ping();
+    if(V.view === 'chat' && !document.hidden) sendSeen();   // 正在看着就回一个「已读」给对方
     return;
   }
 }
@@ -907,6 +1070,186 @@ function sendSticker(em){
   const id = uid();
   addMsg({ id, from:'me', kind:'sticker', body:em, ts: now(), status:'sending' });
   pubReliable({ t:'m', id, from: cfg.me, kind:'sticker', body:em, ts: now() });
+}
+
+function recallMsg(id){
+  const m = cfg.msgs.find(x => x.id === id);
+  if(!m) return;
+  if(now() - m.ts > 120000){ toast('超过 2 分钟就撤不回了'); return; }
+  m.deleted = true; m.body = ''; m.payload = null;
+  saveMsgs(); renderMsgs();
+  pub({ t:'del', id });
+  toast('已撤回');
+}
+
+function openActions(id){
+  const m = cfg.msgs.find(x => x.id === id);
+  if(!m || m.deleted) return;
+  const mine = m.from === 'me';
+  const canRecall = mine && (now() - m.ts <= 120000);
+  const canCopy = m.kind === 'text' && m.body;
+  $('#actIn').innerHTML =
+    '<h3 style="margin-bottom:12px;font-size:16px">这条消息</h3><div class="act">' +
+    (canRecall ? '<button class="act-btn" data-a="recall">撤回（2 分钟内）</button>' : '') +
+    (canCopy ? '<button class="act-btn" data-a="copy">复制</button>' : '') +
+    '<button class="act-btn danger" data-a="del">删除</button>' +
+    '<button class="act-btn" data-a="cancel">取消</button></div>';
+  $('#actSheet').hidden = false;
+  $$('#actIn [data-a]').forEach(b => {
+    b.onclick = () => {
+      const a = b.dataset.a;
+      $('#actSheet').hidden = true;
+      if(a === 'recall') recallMsg(id);
+      else if(a === 'del'){
+        cfg.msgs = cfg.msgs.filter(x => x.id !== id);
+        saveMsgs(); renderMsgs(); toast('已删除');
+      } else if(a === 'copy') copyText(m.body);
+    };
+  });
+}
+
+function sendImage(data){
+  const id = uid();
+  addMsg({ id, from:'me', kind:'img', payload: data, ts: now(), status:'sending' });
+  pubReliable({ t:'m', id, from: cfg.me, kind:'img', d: data, ts: now() });
+}
+function pickAndSendImage(){
+  pickImageFile(f => {
+    const tries = [[720,0.72],[480,0.62],[360,0.52],[280,0.45]];
+    let i = 0;
+    const go = () => {
+      if(i >= tries.length){ toast('这张图压不下去，换一张吧'); return; }
+      const t = tries[i++];
+      imageToDataURL(f, t[0], t[1], url => {
+        if(!url){ toast('这张图读不出来'); return; }
+        if(url.length > 160000){ go(); return; }
+        sendImage(url);
+      });
+    };
+    go();
+  });
+}
+
+function sendStickerId(sid){
+  const id = uid();
+  addMsg({ id, from:'me', kind:'sticker', sid, ts: now(), status:'sending' });
+  pubReliable({ t:'m', id, from: cfg.me, kind:'sticker', sid, ts: now() });
+}
+
+/* 选一张图 → 压到指定尺寸 → dataURL */
+function pickImageFile(cb){
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'image/*';
+  inp.style.display = 'none';
+  document.body.appendChild(inp);
+  inp.onchange = () => {
+    const f = inp.files && inp.files[0];
+    inp.remove();
+    if(f) cb(f);
+  };
+  inp.click();
+}
+function imageToDataURL(file, max, quality, cb){
+  const fr = new FileReader();
+  fr.onerror = () => cb(null);
+  fr.onload = () => {
+    const img = new Image();
+    img.onerror = () => cb(null);
+    img.onload = () => {
+      try{
+        let w = img.width, h = img.height;
+        const k = Math.min(1, max / Math.max(w, h));
+        w = Math.max(1, Math.round(w * k));
+        h = Math.max(1, Math.round(h * k));
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        cb(c.toDataURL('image/jpeg', quality));
+      }catch(e){ cb(null); }
+    };
+    img.src = fr.result;
+  };
+  fr.readAsDataURL(file);
+}
+function importSticker(file){
+  imageToDataURL(file, 200, 0.82, (url) => {
+    if(!url){ toast('这张图读不出来'); return; }
+    if(url.length > 90000){ toast('图太大，换张小一点的'); return; }
+    const sid = 's' + hashStr(url);
+    cfg.stk[sid] = url;
+    saveCfg(['stk']);
+    openEmoji(true);
+    toast('表情包已添加');
+  });
+}
+
+const WALLS = [
+  { id:'',   css:'' },
+  { id:'w1', css:'linear-gradient(160deg,#eaf2ff,#dbe9fb 60%,#eef4ff)' },
+  { id:'w2', css:'linear-gradient(160deg,#fff0f5,#ffe3ee 60%,#fff5f8)' },
+  { id:'w3', css:'linear-gradient(160deg,#eefaf1,#dcf2e4 60%,#f2fbf5)' },
+  { id:'w4', css:'linear-gradient(160deg,#fdf6ec,#f6e8d2 60%,#fdf8f0)' },
+  { id:'w5', css:'linear-gradient(160deg,#f3f0ff,#e6e1fb 60%,#f6f4ff)' }
+];
+function applyWall(){
+  const box = $('#msgs');
+  if(!box) return;
+  const w = cfg.wall || '';
+  if(w.slice(0,5) === 'data:'){
+    box.style.backgroundImage = 'url(' + w + ')';
+  } else {
+    const pre = WALLS.find(x => x.id === w);
+    box.style.backgroundImage = (pre && pre.css) || '';
+  }
+  box.style.backgroundColor = '#f4f6f9';
+}
+function setWall(v){
+  cfg.wall = v || '';
+  saveCfg(['wall']);
+  applyWall();
+  $$('#sheetIn .wallgrid button').forEach(b => b.classList.toggle('act', (b.dataset.wall || '') === cfg.wall));
+}
+function copyText(t){
+  if(!t) return;
+  const done = () => toast('已复制');
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t).then(done).catch(fallback);
+  } else fallback();
+  function fallback(){
+    const ta = document.createElement('textarea');
+    ta.value = t; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); done(); }catch(e){ toast('复制失败'); }
+    ta.remove();
+  }
+}
+function dayStr(ts){
+  const d = new Date(ts), n = new Date();
+  const same = (a,b)=>a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+  if(same(d,n)) return '今天';
+  if(same(d, new Date(n.getTime() - 86400000))) return '昨天';
+  return (d.getMonth()+1) + '月' + d.getDate() + '日';
+}
+function setAvatarPreview(){
+  const now = $('#fAvNow');
+  if(!now) return;
+  now.innerHTML = (cfg.avatar && cfg.avatar.slice(0,5) === 'data:')
+    ? '<img src="'+esc(cfg.avatar)+'" alt="">'
+    : esc(cfg.avatar || String(cfg.me || '').trim().slice(0,1));
+  $$('#sheetIn .avgrid button').forEach(b => b.classList.toggle('act', (b.dataset.av || '') === cfg.avatar));
+}
+function setAvatar(v){
+  cfg.avatar = v || '';
+  saveCfg(['avatar']);
+  const now = $('#fAvNow');
+  if(now){
+    now.innerHTML = (cfg.avatar && cfg.avatar.slice(0,5) === 'data:')
+      ? '<img src="'+esc(cfg.avatar)+'" alt="">'
+      : esc(cfg.avatar || String(cfg.me || '').trim().slice(0,1));
+    $$('#sheetIn .avgrid button').forEach(b => b.classList.toggle('act', (b.dataset.av || '') === cfg.avatar));
+  }
+  if(V.view === 'chat') renderMsgs();
+  hello(0, true);     // 立刻把新头像告诉对方
 }
 
 let lastTy = 0;
@@ -1070,11 +1413,25 @@ function openEmoji(forceOpen){
   const p = $('#emojiPanel');
   if(!p) return;
   if(!forceOpen && !p.hidden){ closeEmoji(); return; }
-  p.innerHTML =
-    '<div class="emo-tabs"><button class="emo-tab '+(emoTab==='emo'?'act':'')+'" data-tb="emo">表情</button>'+
-    '<button class="emo-tab '+(emoTab==='big'?'act':'')+'" data-tb="big">大表情</button></div>'+
-    '<div class="emo-grid '+(emoTab==='big'?'big':'')+'">'+
-    EMO.map(e=>'<button data-em="'+e+'">'+e+'</button>').join('')+'</div>';
+  const tabs =
+    '<div class="emo-tabs">'+
+      '<button class="emo-tab '+(emoTab==='emo'?'act':'')+'" data-tb="emo">表情</button>'+
+      '<button class="emo-tab '+(emoTab==='big'?'act':'')+'" data-tb="big">大表情</button>'+
+      '<button class="emo-tab '+(emoTab==='stk'?'act':'')+'" data-tb="stk">表情包</button>'+
+    '</div>';
+  let body;
+  if(emoTab === 'stk'){
+    const ids = Object.keys(cfg.stk);
+    body = '<div class="emo-grid stk">'+
+        '<button class="stk-add" id="stkAdd" aria-label="添加">＋</button>'+
+        ids.map(id => '<button data-stk="'+esc(id)+'"><img src="'+esc(cfg.stk[id])+'" alt=""></button>').join('')+
+      '</div>'+
+      '<div class="emo-hint">'+(ids.length ? '点一下发送，长按删除' : '点＋从相册加自己的表情包')+'</div>';
+  } else {
+    body = '<div class="emo-grid '+(emoTab==='big'?'big':'')+'">'+
+      EMO.map(e=>'<button data-em="'+e+'">'+e+'</button>').join('')+'</div>';
+  }
+  p.innerHTML = tabs + body;
   p.hidden = false;
   $('#btnEmoji') && $('#btnEmoji').classList.add('on');
 }
@@ -1169,6 +1526,17 @@ function openSetup(first){
       : '口令改了要两边都改，否则收不到消息。'}</p>
 
     <div class="fld">
+      <label>我的头像</label>
+      <div class="avrow">
+        <div class="av av-big" id="fAvNow"></div>
+        <button class="mini" id="fAvPick">从相册选</button>
+      </div>
+      <div class="avgrid">
+        ${['🐟','🐱','🐰','🦊','🐼','🐨','🐸','🐤','🦄','🌸','🌙','⭐','🍀','🍓'].map(e=>'<button data-av="'+e+'">'+e+'</button>').join('')}
+      </div>
+    </div>
+
+    <div class="fld">
       <label>我的名字</label>
       <input type="text" id="fMe" maxlength="16" placeholder="随便起，比如 小鱼" value="${esc(cfg.me)}">
     </div>
@@ -1184,6 +1552,14 @@ function openSetup(first){
     <button class="mini" id="fCopy" style="width:100%;margin-bottom:14px">复制口令 + 链接发给对方</button>
 
     <div class="fld">
+      <label>聊天背景</label>
+      <div class="wallgrid">
+        ${WALLS.map(w => '<button data-wall="'+w.id+'" style="background:'+(w.css||'#f4f6f9')+'"'+(cfg.wall===w.id?' class="act"':'')+'></button>').join('')}
+      </div>
+      <button class="mini" id="fWallPick" style="width:100%;margin-top:8px">用相册里的一张图</button>
+    </div>
+
+    <div class="fld">
       <label>解锁暗号（打开计算器后输入这个再按 =）</label>
       <input type="text" id="fSecret" inputmode="numeric" maxlength="20" value="${esc(cfg.secret)}">
     </div>
@@ -1193,7 +1569,7 @@ function openSetup(first){
       <input type="url" id="fDecoy" value="${esc(cfg.decoy)}" placeholder="https://www.baidu.com">
     </div>
 
-    <div class="sw"><span>切到后台自动变回计算器<small>手机一离开这个页面就自动伪装</small></span><div class="tg ${cfg.autoHide?'on':''}" id="fAuto"></div></div>
+    <div class="sw"><span>切到后台自动变回计算器<small>默认关。平时靠悬浮球就够了，开着会很烦</small></span><div class="tg ${cfg.autoHide?'on':''}" id="fAuto"></div></div>
     <div class="sw"><span>来消息震动<small>不显眼，但你自己能感觉到</small></span><div class="tg ${cfg.vib?'on':''}" id="fVib"></div></div>
     <div class="sw"><span>后台弹通知<small>⚠️ 通知会显示消息内容，可能被别人看到。默认关</small></span><div class="tg ${cfg.notify?'on':''}" id="fNotify"></div></div>
 
@@ -1204,6 +1580,7 @@ function openSetup(first){
 
     <button class="btn" id="fSave">${paired ? '保存' : '开始'}</button>
     <button class="btn ghost" id="fClose" style="margin-top:8px">取消</button>
+    ${paired ? '<div class="sec-t">记录</div><button class="btn ghost" id="fClear">清空聊天记录（不解除配对）</button>' : ''}
     ${paired ? '<div class="sec-t">危险操作</div><button class="btn danger" id="fWipe">清空全部记录并解除配对</button>' : ''}
   `;
   s.hidden = false;
@@ -1217,6 +1594,33 @@ function openSetup(first){
       out += A[rnd[i] % A.length];
     }
     $('#fPass').value = out;
+  };
+
+  // 初始化头像显示
+  setAvatarPreview();
+  $$('#sheetIn .avgrid button').forEach(b => {
+    b.onclick = () => setAvatar(b.dataset.av || '');
+  });
+  $('#fAvPick').onclick = () => pickImageFile(f => imageToDataURL(f, 96, 0.85, url => {
+    if(!url){ toast('这张图读不出来'); return; }
+    if(url.length > 40000){ toast('图太大了'); return; }
+    setAvatar(url);
+  }));
+
+  $$('#sheetIn .wallgrid button').forEach(b => {
+    b.onclick = () => setWall(b.dataset.wall || '');
+  });
+  $('#fWallPick').onclick = () => pickImageFile(f => imageToDataURL(f, 900, 0.72, url => {
+    if(!url){ toast('这张图读不出来'); return; }
+    if(url.length > 300000){ toast('图太大了，换一张'); return; }
+    setWall(url);
+    toast('背景已换好');
+  }));
+  if($('#fClear')) $('#fClear').onclick = () => {
+    if(!confirm('清空全部聊天记录？只清你手机上的。')) return;
+    cfg.msgs = []; saveMsgs(); renderMsgs();
+    $('#sheet').hidden = true;
+    toast('已清空');
   };
 
   $('#fGen').onclick = gen;
@@ -1328,6 +1732,8 @@ function bind(){
   $('#btnHome').onclick = () => panic();
   $('#btnGear').onclick = () => openSetup(false);
   $('#btnEmoji').onclick = () => { openEmoji(); $('#btnEmoji').classList.toggle('on', !$('#emojiPanel').hidden); };
+  $('#btnPic').onclick = () => pickAndSendImage();
+  $('#actSheet').onclick = e => { if(e.target.id === 'actSheet') $('#actSheet').hidden = true; };
 
   $('#sendBtn').onclick = sendText;
 
@@ -1338,8 +1744,11 @@ function bind(){
   });
 
   $('#emojiPanel').addEventListener('click', e => {
+    if(e.target.closest('#stkAdd')){ pickImageFile(importSticker); return; }
     const tb = e.target.closest('[data-tb]');
     if(tb){ emoTab = tb.dataset.tb; openEmoji(true); return; }
+    const st = e.target.closest('[data-stk]');
+    if(st){ sendStickerId(st.dataset.stk); return; }
     const em = e.target.closest('[data-em]');
     if(!em) return;
     const ch = em.dataset.em;
@@ -1347,6 +1756,27 @@ function bind(){
     const i = $('#input');
     i.value += ch; autoGrow(); syncSend();
   });
+
+  // 长按表情包删除
+  let stkT = null;
+  const panel = $('#emojiPanel');
+  panel.addEventListener('pointerdown', e => {
+    const t = e.target.closest('[data-stk]');
+    if(!t) return;
+    clearTimeout(stkT);
+    stkT = setTimeout(() => {
+      stkT = null;
+      const id = t.dataset.stk;
+      if(confirm('删掉这个表情包？（只删你手机上的）')){
+        delete cfg.stk[id];
+        saveCfg(['stk']);
+        openEmoji(true);
+      }
+    }, 700);
+  });
+  ['pointerup','pointercancel','pointerleave','pointermove'].forEach(ev =>
+    panel.addEventListener(ev, () => { if(stkT){ clearTimeout(stkT); stkT = null; } })
+  );
 
   // 语音：按住说话
   const mic = $('#btnMic');
@@ -1366,11 +1796,7 @@ function bind(){
     clearTimeout(lpT);
     lpT = setTimeout(() => {
       lpT = null; lpMuted = true;
-      if(confirm('删掉这条消息？（只删你手机上的记录）')){
-        cfg.msgs = cfg.msgs.filter(m => m.id !== id);
-        saveMsgs(); renderMsgs();
-        toast('已删除');
-      }
+      openActions(id);
       setTimeout(() => { lpMuted = false; }, 500);
     }, 650);
   });

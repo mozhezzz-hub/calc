@@ -1,0 +1,1448 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="计算器">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>计算器</title>
+<style>
+:root{
+  --bg:#0b0d11; --panel:#161a21; --panel2:#1e232c; --line:#232a34;
+  --txt:#eef1f6; --dim:#8b96a6; --accent:#ff9f0a; --accent2:#4a9eff;
+  --ok:#3ddc84; --bad:#ff5a5f;
+  --chat-bg:#f4f6f9; --chat-me:#d7f0c4; --chat-you:#ffffff;
+  --radius:16px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","PingFang SC","Noto Sans SC",system-ui,sans-serif;
+  background:var(--bg); color:var(--txt);
+  -webkit-user-select:none;user-select:none;
+  overscroll-behavior:none;
+}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,textarea{font:inherit}
+
+/* ============ 计算器 ============ */
+#calc{
+  position:fixed;inset:0;display:flex;flex-direction:column;
+  background:linear-gradient(180deg,#0c0f14 0%,#07090c 100%);
+  padding:calc(env(safe-area-inset-top) + 6px) 14px calc(env(safe-area-inset-bottom) + 10px);
+  z-index:10;
+}
+#calc[hidden]{display:none}
+.calc-brand{
+  font-size:12px;letter-spacing:.14em;color:#4c5563;text-align:center;padding:8px 0 2px;
+  text-transform:uppercase;
+}
+.calc-disp{
+  flex:1;display:flex;flex-direction:column;justify-content:flex-end;
+  align-items:flex-end;padding:8px 6px 14px;min-height:90px;overflow:hidden;
+}
+#cdSub{font-size:14px;color:#5b6472;height:20px;white-space:nowrap;overflow:hidden;direction:rtl}
+#cdMain{
+  font-size:clamp(40px,13.5vw,72px);font-weight:300;letter-spacing:-.02em;line-height:1.1;
+  white-space:nowrap;overflow:hidden;max-width:100%;direction:ltr;
+  transition:font-size .1s;
+}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.k{
+  height:clamp(54px,12.5vw,72px);border-radius:18px;
+  background:var(--panel);color:var(--txt);
+  font-size:clamp(20px,6vw,26px);font-weight:400;
+  display:flex;align-items:center;justify-content:center;
+  transition:background .08s,transform .06s;
+  -webkit-user-select:none;user-select:none;
+}
+.k:active{background:var(--panel2);transform:scale(.96)}
+.k.fn{background:#1b2029;color:#a8b3c2;font-size:clamp(17px,5vw,22px)}
+.k.op{background:#2a2013;color:var(--accent);font-weight:500}
+.k.eq{background:var(--accent);color:#1a1200;font-weight:600}
+.k.zero{grid-column:span 2;justify-content:flex-start;padding-left:clamp(22px,7vw,34px)}
+
+/* ============ 聊天 ============ */
+#chat{
+  position:fixed;inset:0;display:flex;flex-direction:column;
+  background:var(--chat-bg);color:#1b2129;z-index:20;
+}
+#chat[hidden]{display:none}
+.chat-hd{
+  display:flex;align-items:center;gap:10px;
+  padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;
+  background:rgba(255,255,255,.92);backdrop-filter:blur(14px);
+  border-bottom:1px solid rgba(0,0,0,.07);
+}
+.ic{width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#3a4452;border-radius:10px}
+.ic:active{background:rgba(0,0,0,.06)}
+.who{flex:1;min-width:0;text-align:center}
+.who .nm{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who .st{font-size:11px;color:#9aa4b2;height:14px;display:flex;align-items:center;justify-content:center;gap:4px}
+.dot{width:6px;height:6px;border-radius:50%;background:#c6ccd4;display:inline-block}
+.dot.on{background:var(--ok);box-shadow:0 0 0 3px rgba(61,220,132,.18)}
+
+.msgs{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 10px 6px;display:flex;flex-direction:column;gap:8px}
+.msgs.sys{background:var(--chat-bg)}
+.row{display:flex;max-width:100%}
+.row.me{justify-content:flex-end}
+.bub{
+  max-width:76%;padding:9px 12px;border-radius:16px;
+  background:var(--chat-you);box-shadow:0 1px 2px rgba(16,24,40,.07);
+  font-size:15.5px;line-height:1.45;word-break:break-word;white-space:pre-wrap;
+  position:relative;
+}
+.row.me .bub{background:var(--chat-me);border-bottom-right-radius:5px}
+.row.you .bub{border-bottom-left-radius:5px}
+.bub .tm{font-size:10px;color:#9aa4b2;margin-top:4px;text-align:right;letter-spacing:.02em}
+.bub .tm .tick{opacity:.7;margin-left:3px}
+.bub .tm .tick.ok{color:#3d9be9;opacity:1}
+.bub .tm .tick.bad{color:#e0a100;opacity:1}
+.bub.big{background:transparent;box-shadow:none;padding:0}
+.bub.big .em{font-size:46px;line-height:1.1}
+.bub.big .tm{color:#b3bcc8}
+.notice{align-self:center;font-size:11.5px;color:#98a2af;background:rgba(0,0,0,.045);padding:4px 10px;border-radius:20px;max-width:90%;text-align:center}
+.audio-bub{display:flex;align-items:center;gap:9px;min-width:120px;cursor:pointer}
+.audio-bub .pl{width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.09);display:flex;align-items:center;justify-content:center;font-size:13px;flex:none}
+.audio-bub .bar{flex:1;height:20px;display:flex;align-items:center;gap:2px}
+.audio-bub .bar i{display:block;width:2.5px;border-radius:2px;background:rgba(0,0,0,.22)}
+.audio-bub .dur{font-size:11px;color:#7a8494;flex:none}
+.audio-bub.playing .pl{background:rgba(0,0,0,.2)}
+
+.composer{
+  display:flex;align-items:flex-end;gap:8px;
+  padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);
+  background:rgba(255,255,255,.96);backdrop-filter:blur(14px);
+  border-top:1px solid rgba(0,0,0,.07);
+}
+#input{
+  flex:1;min-height:38px;max-height:110px;padding:9px 12px;border-radius:19px;
+  border:1px solid #e2e6ec;background:#f7f8fa;color:#1b2129;font-size:16px;
+  resize:none;outline:none;line-height:1.4;-webkit-user-select:text;user-select:text;
+}
+#input:focus{border-color:#cbd3dd;background:#fff}
+.cbtn{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;flex:none;color:#4a5462}
+.cbtn:active{background:rgba(0,0,0,.06)}
+.cbtn.on{background:#e8eef7;color:var(--accent2)}
+#sendBtn{background:var(--accent2);color:#fff;font-size:17px;font-weight:700;opacity:.35;pointer-events:none;transition:opacity .15s}
+#sendBtn.ready{opacity:1;pointer-events:auto}
+
+#emojiPanel{
+  background:#fff;border-top:1px solid rgba(0,0,0,.07);
+  max-height:38vh;overflow-y:auto;padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);
+}
+#emojiPanel[hidden]{display:none}
+.emo-tabs{display:flex;gap:8px;padding:2px 2px 8px}
+.emo-tab{font-size:12.5px;color:#7c8797;padding:5px 12px;border-radius:14px;background:#f1f3f7}
+.emo-tab.act{background:#e4edfb;color:#2d6fd0;font-weight:600}
+.emo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:2px}
+.emo-grid button{font-size:25px;height:38px;border-radius:9px;display:flex;align-items:center;justify-content:center}
+.emo-grid button:active{background:#eef1f6}
+.emo-grid.big button{font-size:30px;height:50px}
+
+.rec-dot{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:rgba(20,24,31,.92);color:#fff;
+  padding:10px 18px;border-radius:22px;font-size:14px;display:flex;align-items:center;gap:9px;z-index:200}
+.rec-dot i{width:9px;height:9px;border-radius:50%;background:var(--bad);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.15}}
+
+/* ============ 悬浮球 ============ */
+#orb{
+  position:fixed;width:46px;height:46px;border-radius:50%;
+  background:rgba(30,35,44,.55);backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.14);
+  display:flex;align-items:center;justify-content:center;
+  z-index:150;touch-action:none;
+  box-shadow:0 4px 14px rgba(0,0,0,.28);
+  transition:transform .15s, opacity .2s;
+}
+#orb[hidden]{display:none}
+#orb:active{transform:scale(.9)}
+#orb .g{width:14px;height:14px;border-radius:50%;background:linear-gradient(145deg,#ffd66b,#ff9f0a)}
+#orb .bdg{position:absolute;top:-2px;right:-2px;min-width:17px;height:17px;border-radius:9px;background:var(--bad);color:#fff;
+  font-size:10.5px;display:flex;align-items:center;justify-content:center;padding:0 4px;font-weight:700;display:none}
+#orb .bdg.show{display:flex}
+
+/* ============ 面板 / 设置 ============ */
+.sheet{
+  position:fixed;inset:0;z-index:300;background:rgba(8,10,14,.55);
+  display:flex;align-items:flex-end;justify-content:center;
+}
+.sheet[hidden]{display:none}
+.sheet-in{
+  width:100%;max-width:520px;max-height:88vh;overflow-y:auto;
+  background:#fff;color:#1b2129;border-radius:20px 20px 0 0;
+  padding:18px 18px calc(env(safe-area-inset-bottom) + 18px);
+  -webkit-overflow-scrolling:touch;
+}
+.sheet-in h3{margin:0 0 4px;font-size:17px}
+.sheet-in .hint{font-size:12.5px;color:#8b95a3;line-height:1.55;margin:0 0 14px}
+.fld{margin-bottom:14px}
+.fld label{display:block;font-size:12.5px;color:#7c8797;margin-bottom:6px;font-weight:500}
+.fld input[type=text],.fld input[type=url],.fld input[type=password]{
+  width:100%;padding:11px 13px;border-radius:12px;border:1px solid #e2e6ec;background:#f7f8fa;
+  font-size:16px;outline:none;-webkit-user-select:text;user-select:text;color:#1b2129;
+}
+.fld input:focus{border-color:var(--accent2);background:#fff}
+.fld .rowin{display:flex;gap:8px}
+.fld .rowin input{flex:1;min-width:0}
+.mini{padding:11px 14px;border-radius:12px;background:#eef2f8;color:#2d6fd0;font-size:13.5px;font-weight:600;white-space:nowrap}
+.mini:active{background:#e0e8f4}
+.btn{width:100%;padding:13px;border-radius:14px;font-size:15.5px;font-weight:600;
+  background:var(--accent2);color:#fff;margin-top:4px}
+.btn:active{opacity:.85}
+.btn.ghost{background:#f1f3f7;color:#46505e}
+.btn.danger{background:#ffecec;color:#d33}
+.sw{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-top:1px solid #f0f2f6}
+.sw span{font-size:14.5px}
+.sw span small{display:block;font-size:11.5px;color:#98a2af;margin-top:2px;font-weight:400}
+.tg{width:46px;height:27px;border-radius:14px;background:#d7dce4;position:relative;flex:none;transition:background .2s}
+.tg::after{content:'';position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.tg.on{background:var(--ok)}
+.tg.on::after{transform:translateX(19px)}
+.code-box{font-family:ui-monospace,Menlo,monospace;font-size:14px;letter-spacing:.06em;
+  background:#f4f6fa;border:1px dashed #cdd5e0;border-radius:12px;padding:11px;text-align:center;margin-bottom:8px;word-break:break-all;-webkit-user-select:all;user-select:all}
+.sec-t{font-size:12px;color:#98a2af;letter-spacing:.08em;margin:18px 0 8px;text-transform:uppercase}
+
+#toast{
+  position:fixed;left:50%;bottom:78px;transform:translate(-50%,14px);
+  background:rgba(20,24,31,.93);color:#fff;font-size:13.5px;
+  padding:9px 16px;border-radius:20px;z-index:400;opacity:0;pointer-events:none;
+  transition:opacity .2s,transform .2s;max-width:86vw;text-align:center;
+}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<!-- ================= 计算器（伪装层） ================= -->
+<div id="calc">
+  <div class="calc-brand" id="calcBrand">计算器</div>
+  <div class="calc-disp">
+    <div id="cdSub"></div>
+    <div id="cdMain">0</div>
+  </div>
+  <div class="keys">
+    <button class="k fn" data-k="AC">AC</button>
+    <button class="k fn" data-k="DEL">⌫</button>
+    <button class="k fn" data-k="%">%</button>
+    <button class="k op" data-k="/">÷</button>
+    <button class="k" data-k="7">7</button>
+    <button class="k" data-k="8">8</button>
+    <button class="k" data-k="9">9</button>
+    <button class="k op" data-k="*">×</button>
+    <button class="k" data-k="4">4</button>
+    <button class="k" data-k="5">5</button>
+    <button class="k" data-k="6">6</button>
+    <button class="k op" data-k="-">−</button>
+    <button class="k" data-k="1">1</button>
+    <button class="k" data-k="2">2</button>
+    <button class="k" data-k="3">3</button>
+    <button class="k op" data-k="+">+</button>
+    <button class="k zero" data-k="0">0</button>
+    <button class="k" data-k=".">.</button>
+    <button class="k eq" data-k="=">=</button>
+  </div>
+</div>
+
+<!-- ================= 聊天层 ================= -->
+<div id="chat" hidden>
+  <div class="chat-hd">
+    <button class="ic" id="btnHome" aria-label="返回">‹</button>
+    <div class="who">
+      <div class="nm" id="peerName">对方</div>
+      <div class="st"><i class="dot" id="peerDot"></i><span id="peerState">未连接</span></div>
+    </div>
+    <button class="ic" id="btnGear" aria-label="设置">⚙</button>
+  </div>
+  <div class="msgs" id="msgs"></div>
+  <div class="composer">
+    <button class="cbtn" id="btnEmoji" aria-label="表情">😊</button>
+    <textarea id="input" rows="1" placeholder="说点什么…" enterkeyhint="send"></textarea>
+    <button class="cbtn" id="btnMic" aria-label="语音">🎤</button>
+    <button class="cbtn" id="sendBtn" aria-label="发送">↑</button>
+  </div>
+  <div id="emojiPanel" hidden></div>
+</div>
+
+<!-- ================= 悬浮球 ================= -->
+<div id="orb" hidden><div class="g"></div><div class="bdg" id="orbBadge">0</div></div>
+
+<!-- ================= 设置面板 ================= -->
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-in" id="sheetIn"></div>
+</div>
+
+<div id="toast"></div>
+
+<script src="mqtt.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+/* =========================================================
+   0. 小工具
+   ========================================================= */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const now = () => Date.now();
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const uid = () => Math.random().toString(36).slice(2,10) + now().toString(36).slice(-4);
+
+function toast(msg, ms){
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>t.classList.remove('show'), ms || 2000);
+}
+
+const LS = {
+  get(k, d){ try{ const v = localStorage.getItem('ch.v1.'+k); return v==null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){
+    try{ localStorage.setItem('ch.v1.'+k, JSON.stringify(v)); }
+    catch(e){
+      if(!LS._warned){ LS._warned = true; try{ toast('手机本地存储满了，最旧的记录会被挤掉'); }catch(_){} }
+    }
+  },
+  del(k){ try{ localStorage.removeItem('ch.v1.'+k); }catch(e){} }
+};
+
+/* 本机唯一标识：用来忽略自己发出去又被自己收到的回声 */
+const MYDEV = (function(){
+  let d = LS.get('dev', '');
+  if(!d){ d = 'd' + uid(); LS.set('dev', d); }
+  return d;
+})();
+
+/* =========================================================
+   1. 配置
+   ========================================================= */
+const DEFAULT_SECRET = '5201314';
+// 实测：国内网络下只有 broker.emqx.io 稳定可用，其余公共 broker 基本连不上
+const BROKERS = [
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://test.mosquitto.org:8081/mqtt'
+];
+
+const cfg = {
+  secret:   LS.get('secret', DEFAULT_SECRET),
+  pass:     LS.get('pass', ''),
+  me:       LS.get('me', ''),
+  peer:     LS.get('peer', ''),
+  broker:   LS.get('broker', ''),
+  decoy:    LS.get('decoy', 'https://www.baidu.com'),
+  autoHide: LS.get('autoHide', true),
+  vib:      LS.get('vib', false),
+  notify:   LS.get('notify', false),
+  msgs:     LS.get('msgs', [])
+};
+function saveCfg(keys){
+  (keys||['secret','pass','me','peer','broker','decoy','autoHide','vib','notify']).forEach(k=>LS.set(k,cfg[k]));
+}
+
+/* =========================================================
+   2. 加解密（端到端）
+   ========================================================= */
+const enc = new TextEncoder(), dec = new TextDecoder();
+let KEY = null, TOPIC = null;
+
+function hex(buf){ return [...new Uint8Array(buf)].map(x=>x.toString(16).padStart(2,'0')).join(''); }
+function b64(bytes){
+  let s = '';
+  const CH = 0x8000;
+  for(let i=0;i<bytes.length;i+=CH) s += String.fromCharCode.apply(null, bytes.subarray(i,i+CH));
+  return btoa(s);
+}
+function unb64(str){
+  const s = atob(str);
+  const out = new Uint8Array(s.length);
+  for(let i=0;i<s.length;i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+async function derive(pass){
+  const h = await crypto.subtle.digest('SHA-256', enc.encode(pass));
+  const hs = hex(h);
+  const base = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey(
+    { name:'PBKDF2', salt: enc.encode(hs.slice(0,16)), iterations: 120000, hash:'SHA-256' },
+    base, { name:'AES-GCM', length:256 }, false, ['encrypt','decrypt']
+  );
+  return { key, topic: 'fsh/' + hs.slice(0,20) };
+}
+
+async function encrypt(obj){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, KEY, enc.encode(JSON.stringify(obj)));
+  return JSON.stringify({ v:1, iv: b64(iv), ct: b64(new Uint8Array(ct)) });
+}
+async function decrypt(str){
+  const p = JSON.parse(str);
+  if(p.v !== 1) throw new Error('bad version');
+  const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv: unb64(p.iv)}, KEY, unb64(p.ct));
+  return JSON.parse(dec.decode(pt));
+}
+
+/* =========================================================
+   3. 通道（MQTT over WSS）
+   ========================================================= */
+const net = {
+  client: null, connected: false, brokerIdx: 0, queue: [], pending: new Map(),
+  peerSeen: 0, mySeen: 0, timers: [], startAt: 0, peerTyping: 0
+};
+
+function setConn(state, text){
+  const d = $('#peerDot'), s = $('#peerState');
+  if(!d) return;
+  d.classList.toggle('on', state === 'peer-on');
+  s.textContent = text;
+}
+
+function pickBroker(){
+  if(cfg.broker) return cfg.broker;
+  return BROKERS[net.brokerIdx % BROKERS.length];
+}
+
+function connect(){
+  if(!cfg.pass || !cfg.me){ return; }       // 没有口令绝不上线（否则会跟陌生人的临时 topic 撞车）
+  if(!KEY || !TOPIC || net.client) return;
+  const url = pickBroker();
+  setConn('', '连接中…');
+
+  let c;
+  try {
+    c = mqtt.connect(url, {
+      clientId: 'u' + uid().replace(/[^a-z0-9]/gi,''),
+      keepalive: 30,
+      reconnectPeriod: 2500,
+      connectTimeout: 9000,
+      clean: true,
+      protocolVersion: 4
+    });
+  } catch(e){ setConn('', '连接失败'); return; }
+  net.client = c;
+
+  const alive = () => net.client === c;      // 旧连接的回调一律忽略
+
+  c.on('connect', () => {
+    if(!alive()) return;
+    net.connected = true;
+    net.fails = 0;
+    net.brokerIdx = Math.max(0, BROKERS.indexOf(url));
+    try { c.subscribe(TOPIC, { qos: 0 }); } catch(e){}
+    setConn('', '已连接');
+    hello();
+    flushQueue();
+    clearInterval(net.clearHi);
+    net.clearHi = setInterval(() => hello(1), 25000);
+  });
+
+  c.on('reconnect', () => { if(!alive()) return; net.connected = false; clearInterval(net.clearHi); setConn('', '重连中…'); });
+  c.on('close', () => { if(!alive()) return; net.connected = false; setConn('', '已断开'); });
+  c.on('offline', () => { if(!alive()) return; net.connected = false; setConn('', '离线'); });
+
+  c.on('error', () => {
+    if(!alive()) return;
+    net.connected = false;
+    setConn('', '连接失败');
+    // 实测坏 broker 是「快速失败」（0.5–0.9s 就报错），所以失败就换，不等超时
+    if(cfg.broker) return;                    // 用户手填了服务器，就不自作主张
+    net.fails = (net.fails || 0) + 1;
+    if(net.fails > 4){
+      // 全挂了就歇 20 秒再来一轮，别把 CPU 烧了，也别永远放弃
+      setConn('', '连不上，稍后自动重试');
+      clearTimeout(net.retryT);
+      net.retryT = setTimeout(() => { net.fails = 0; if(!net.client) connect(); }, 20000);
+      return;
+    }
+    net.client = null;
+    try { c.end(true); } catch(_){}
+    clearInterval(net.clearHi);
+    net.brokerIdx = (net.brokerIdx + 1) % BROKERS.length;
+    setTimeout(() => { if(!net.client) connect(); }, 900);
+  });
+
+  c.on('message', async (topic, payload) => {
+    if(!alive() || topic !== TOPIC) return;
+    let data;
+    try { data = await decrypt(payload.toString()); } catch(e){ return; }
+    onPacket(data);
+  });
+
+  // 心跳检查对方在线 / 是否正在输入
+  if(!net.hb) net.hb = setInterval(()=>{
+    if(now() < net.peerTyping){
+      setConn('peer-on', '正在输入…');
+      return;
+    }
+    const on = now() - net.peerSeen < 60000;
+    setConn(on ? 'peer-on' : '', on ? '在线' : (net.connected ? '等待对方…' : '未连接'));
+  }, 1500);
+}
+
+function hello(reply){
+  pub({ t:'hi', me: cfg.me, ts: now(), r: reply ? 1 : 0 });
+}
+
+function pub(obj, cb){
+  obj.d = MYDEV;
+  if(!net.client || !net.connected || !KEY){
+    net.queue.push(obj);
+    return false;
+  }
+  encrypt(obj).then(s => {
+    if(s.length > 262144){ toast('这条数据太大，没发出去'); return; }   // 中转站单包上限 1MiB，留余量
+    net.client.publish(TOPIC, s, { qos: 0, retain: false });
+    cb && cb();
+  }).catch(()=>{ net.queue.push(obj); });
+  return true;
+}
+
+function flushQueue(){
+  const q = net.queue.splice(0, net.queue.length);
+  q.forEach(o => pub(o));
+}
+
+/* 彻底拆掉当前连接：换口令 / 换服务器 / 重配对之前必须先做，
+   否则旧连接还订阅着旧 topic，界面显示"已连接"却永远收不到消息 */
+function teardownNet(){
+  clearInterval(net.clearHi);
+  clearInterval(net.hb);
+  net.hb = null;
+  clearTimeout(net.retryT);
+  for(const t of net.pending.values()) clearTimeout(t);
+  net.pending.clear();
+  if(net.client){ try{ net.client.end(true); }catch(e){} }
+  net.client = null;
+  net.connected = false;
+  net.fails = 0;
+  net.peerSeen = 0;
+  net.peerTyping = 0;
+  KEY = null; TOPIC = null;
+  setConn('', '未连接');
+}
+
+/* 可靠投递：发出去后等对方 ack，2.5 秒没等到就重发，最多 2 次 */
+function pubReliable(obj){
+  obj.id = obj.id || uid();
+  if(!net.connected){ pub(obj); return obj.id; }
+  const trySend = (n) => {
+    pub(obj);
+    const tm = setTimeout(() => {
+      if(!net.pending.has(obj.id)) return;
+      if(n < 2 && net.connected) trySend(n + 1);
+      else { net.pending.delete(obj.id); markStatus(obj.id, 'failed'); }
+    }, 2500);
+    net.pending.set(obj.id, tm);
+  };
+  trySend(0);
+  return obj.id;
+}
+
+/* =========================================================
+   4. 计算器（伪装层）
+   ========================================================= */
+const C = { cur:'0', acc:null, op:null, wait:false, err:false };
+
+function fmt(n){
+  if(!isFinite(n)) return '错误';
+  let s = Math.abs(n) < 1e15 ? (Math.round(n*1e10)/1e10).toString() : n.toExponential(6);
+  return s;
+}
+function renderCalc(){
+  const main = $('#cdMain'), sub = $('#cdSub');
+  if(!main) return;
+  let show = C.err ? '错误' : C.cur;
+  if(show.length > 11) show = show.length > 16 ? Number(show).toExponential(6) : show;
+  main.textContent = show;
+  main.style.fontSize = show.length > 10 ? 'clamp(26px,8vw,44px)' : '';
+  let s = '';
+  if(C.acc !== null && C.op) s = fmt(C.acc) + ' ' + C.op;
+  sub.textContent = s;
+}
+function calcReset(){ C.cur='0'; C.acc=null; C.op=null; C.wait=false; C.err=false; renderCalc(); }
+function calcDigit(d){
+  if(C.err) calcReset();
+  if(C.wait){ C.cur = (d==='.' ? '0.' : d); C.wait = false; }
+  else if(d === '.'){ if(C.cur.includes('.')) return; C.cur += '.'; }
+  else { C.cur = (C.cur === '0') ? d : C.cur + d; }
+  if(C.cur.replace('-','').replace('.','').length > 15) C.cur = C.cur.slice(0, -1);
+  renderCalc();
+}
+function calcOp(o){
+  if(C.err) return;
+  const v = parseFloat(C.cur) || 0;
+  if(C.acc !== null && C.op && !C.wait){
+    const r = apply(C.acc, v, C.op);
+    C.acc = r; C.cur = fmt(r);
+  } else { C.acc = v; }
+  C.op = o; C.wait = true;
+  renderCalc();
+}
+function apply(a,b,o){
+  switch(o){ case '+': return a+b; case '-': return a-b; case '*': return a*b;
+             case '/': return b === 0 ? NaN : a/b; }
+  return b;
+}
+function calcEq(){
+  if(C.err){ calcReset(); return; }
+  // —— 暗号检测 ——
+  if(C.cur === String(cfg.secret) && C.op === null){
+    unlock();
+    return;
+  }
+  if(C.op !== null && C.acc !== null){
+    const v = parseFloat(C.cur) || 0;
+    const r = apply(C.acc, v, C.op);
+    C.cur = fmt(r); C.acc = null; C.op = null; C.wait = true;
+    if(!isFinite(r)) C.err = true;
+    renderCalc();
+  }
+}
+function calcKey(k){
+  if(k >= '0' && k <= '9') return calcDigit(k);
+  switch(k){
+    case '.': return calcDigit('.');
+    case 'AC': return calcReset();
+    case 'DEL':
+      if(C.err){ calcReset(); return; }
+      if(C.wait){ return; }
+      C.cur = C.cur.length > 1 ? C.cur.slice(0, -1) : '0';
+      renderCalc();
+      return;
+    case '%': C.cur = fmt((parseFloat(C.cur) || 0) / 100); renderCalc(); return;
+    case '=': return calcEq();
+    default: return calcOp(k);
+  }
+}
+
+/* =========================================================
+   5. 解锁 / 视图切换
+   ========================================================= */
+const V = { view:'calc', pushed:false };
+
+function showCalc(){
+  V.view = 'calc';
+  $('#chat').hidden = true;
+  $('#orb').hidden = true;
+  $('#sheet').hidden = true;
+  $('#calc').hidden = false;
+  closeEmoji();
+  renderCalc();
+}
+
+function showChat(){
+  V.view = 'chat';
+  calcReset();                       // 每次进聊天都把计算器清干净
+  $('#calc').hidden = true;
+  $('#chat').hidden = false;
+  $('#orb').hidden = false;
+  placeOrb(true);
+  renderMsgs();
+  scrollBottom();
+  updateUnread();
+  if(!V.pushed){ V.pushed = true; try { history.pushState({ chat:1 }, ''); } catch(e){} }
+}
+
+async function unlock(){
+  calcReset();                       // 先清屏，别把暗号留在计算器上
+  try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
+  if(!cfg.pass || !cfg.me){
+    openSetup(true);
+    return;
+  }
+  if(!KEY){
+    if(!window.isSecureContext || !crypto.subtle || !crypto.subtle.deriveKey){
+      alert('这个页面必须用 https 打开才能聊天。\n现在这个打开方式不支持加密，请用正规网址重新打开。');
+      return;
+    }
+    try{
+      const d = await derive(cfg.pass);
+      KEY = d.key; TOPIC = d.topic;
+    }catch(e){
+      alert('加密初始化失败，请用 https 重新打开这个页面。');
+      return;
+    }
+  }
+  const missed = unread;
+  showChat();
+  connect();
+  clearUnread();
+  if(missed > 0) toast('有 ' + missed + ' 条新消息');
+}
+
+/* =========================================================
+   6. 消息
+   ========================================================= */
+let unread = 0;
+
+function saveMsgs(){
+  // 控制体积：语音只保留最近 ~1.4MB
+  let budget = 800 * 1024, out = [];
+  for(let i = cfg.msgs.length - 1; i >= 0; i--){
+    const m = cfg.msgs[i];
+    if(m.kind === 'audio' && m.payload){
+      budget -= m.payload.length;
+      if(budget < 0) out.push(Object.assign({}, m, { payload:null }));
+      else out.push(m);
+    } else out.push(m);
+  }
+  cfg.msgs = out.reverse();
+  LS.set('msgs', cfg.msgs);
+}
+
+function addMsg(m){
+  m.ts = m.ts || now();
+  cfg.msgs.push(m);
+  if(cfg.msgs.length > 600) cfg.msgs = cfg.msgs.slice(-600);
+  saveMsgs();
+  if(V.view === 'chat'){ renderMsgs(); scrollBottom(); }
+  else { unread++; updateUnread(); }
+  if(m.from === 'peer'){
+    notifyNew(m);
+  }
+}
+
+/* 后台/锁屏通知（默认关闭，设置里可开） */
+function notifyNew(m){
+  if(!cfg.notify) return;
+  if(typeof Notification === 'undefined') return;
+  if(Notification.permission !== 'granted') return;
+  let body = '有新消息';
+  if(m.kind === 'text') body = m.body.slice(0, 60);
+  else if(m.kind === 'audio') body = '[语音]';
+  else if(m.kind === 'sticker') body = '[表情]';
+  try{ new Notification('新消息', { body, tag: 'calc-msg', silent: true }); }catch(e){}
+}
+
+function renderMsgs(){
+  const box = $('#msgs');
+  if(!box) return;
+  const parts = cfg.msgs.map(m => bubbleHTML(m));
+  box.innerHTML = parts.join('') || '<div class="notice">配对成功后，这里就是你们的小窝 🐟</div>';
+  const n = $('#peerName');
+  if(n) n.textContent = cfg.peer || '对方';
+}
+
+function timeStr(ts){
+  const d = new Date(ts);
+  return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+}
+
+function bubbleHTML(m){
+  const mine = m.from === 'me';
+  const cls = mine ? 'row me' : 'row you';
+  const mid = m.id ? ' data-mid="' + esc(m.id) + '"' : '';
+  const tick = tickHTML(m);
+  if(m.kind === 'audio'){
+    const dur = m.dur ? Math.round(m.dur) : 0;
+    if(!m.payload){
+      return '<div class="'+cls+'"><div class="bub"'+mid+'><span style="color:#98a2af;font-size:13px">🎤 语音已清理</span><div class="tm">'+timeStr(m.ts)+tick+'</div></div></div>';
+    }
+    let bars = '';
+    for(let i=0;i<14;i++){
+      const h = 5 + ((i*7 + (m.ts % 13)) % 12);
+      bars += '<i style="height:'+h+'px"></i>';
+    }
+    return '<div class="'+cls+'"><div class="bub"'+mid+'><div class="audio-bub" data-aid="'+esc(m.id)+'">'+
+      '<div class="pl">▶</div><div class="bar">'+bars+'</div><div class="dur">'+dur+'"</div></div>'+
+      '<div class="tm">'+timeStr(m.ts)+tick+'</div></div></div>';
+  }
+  if(m.kind === 'sticker'){
+    return '<div class="'+cls+'"><div class="bub big"'+mid+'><div class="em">'+esc(m.body)+'</div><div class="tm">'+timeStr(m.ts)+tick+'</div></div></div>';
+  }
+  return '<div class="'+cls+'"><div class="bub"'+mid+'>'+esc(m.body)+'<div class="tm">'+timeStr(m.ts)+tick+'</div></div></div>';
+}
+
+function tickHTML(m){
+  if(m.from !== 'me') return '';
+  if(m.status === 'failed') return '<span class="tick bad">⚠</span>';
+  if(m.status === 'delivered') return '<span class="tick ok">✓✓</span>';
+  return '<span class="tick">✓</span>';
+}
+
+/* 只改那一条的勾，避免整表重绘 */
+function markStatus(id, st){
+  const m = cfg.msgs.find(x => x.id === id);
+  if(!m || m.status === st) return;
+  m.status = st;
+  saveMsgs();
+  const el = document.querySelector('.bub[data-mid="' + id + '"] .tick');
+  if(el){
+    if(st === 'delivered'){ el.className = 'tick ok'; el.textContent = '✓✓'; }
+    else if(st === 'failed'){ el.className = 'tick bad'; el.textContent = '⚠'; }
+  }
+}
+
+function scrollBottom(){
+  const box = $('#msgs');
+  if(box) requestAnimationFrame(()=>{ box.scrollTop = box.scrollHeight; });
+}
+
+function updateUnread(){
+  const b = $('#orbBadge');
+  if(!b) return;
+  b.textContent = unread > 9 ? '9+' : String(unread);
+  b.classList.toggle('show', unread > 0);
+}
+function clearUnread(){ unread = 0; updateUnread(); }
+
+/* 收到数据包 */
+function onPacket(p){
+  if(!p || typeof p.t !== 'string') return;
+  if(p.d && p.d === MYDEV) return;   // 自己发的回声，丢掉
+  net.peerSeen = now();
+  if(p.t === 'hi'){
+    if(p.me && p.me !== cfg.peer){ cfg.peer = p.me; saveCfg(['peer']); renderMsgs(); }
+    const d = $('#peerDot'), s = $('#peerState');
+    if(d){ d.classList.add('on'); s.textContent = '在线'; }
+    if(!p.r) hello(1);   // 回个招呼，让刚上线的一方也知道我叫什么
+    return;
+  }
+  if(p.t === 'ack'){
+    const tm = net.pending.get(p.id);
+    if(tm){ clearTimeout(tm); net.pending.delete(p.id); }
+    markStatus(p.id, 'delivered');
+    return;
+  }
+  if(p.t === 'ty'){ net.peerTyping = now() + 3500; return; }
+  if(p.t === 'bye'){ return; }
+
+  if(p.t === 'm'){
+    if(p.from && p.from !== cfg.peer){ cfg.peer = p.from; saveCfg(['peer']); }
+    pub({ t:'ack', id: p.id });
+
+    if(p.kind === 'audio'){
+      collectAudio(p);
+      return;
+    }
+    if(dedupe(p.id)) return;
+    addMsg({ id:p.id, from:'peer', kind:p.kind || 'text', body:p.body, ts:p.ts });
+    ping();
+    return;
+  }
+}
+
+const seenIds = new Set();
+function dedupe(id){
+  if(!id) return false;
+  if(seenIds.has(id)) return true;
+  seenIds.add(id);
+  if(seenIds.size > 400){ const a=[...seenIds].slice(0,200); a.forEach(x=>seenIds.delete(x)); }
+  return false;
+}
+
+/* —— 语音分片 —— */
+const audioBuf = new Map();
+const audioDone = new Set();
+function collectAudio(p){
+  if(audioDone.has(p.id)) return;
+  let e = audioBuf.get(p.id);
+  if(!e){
+    e = { parts: new Array(p.n), n: p.n, got: 0, dur: p.dur, ts: p.ts };
+    audioBuf.set(p.id, e);
+    // 分片走的是 QoS0，丢一片就永远凑不齐 —— 加个超时，别让语音静默消失
+    e.timer = setTimeout(() => {
+      if(!audioBuf.has(p.id)) return;
+      audioBuf.delete(p.id);
+      audioDone.add(p.id);
+      addMsg({ id:'x' + p.id, from:'peer', kind:'text', body:'（刚才那条语音没传完整，让对方重发一次）', ts: now() });
+    }, 25000);
+  }
+  if(e.parts[p.i] === undefined){ e.parts[p.i] = p.d; e.got++; }
+  if(e.got === e.n){
+    clearTimeout(e.timer);
+    audioBuf.delete(p.id);
+    audioDone.add(p.id);
+    if(audioDone.size > 200){ const a = [...audioDone].slice(0,100); a.forEach(x=>audioDone.delete(x)); }
+    const full = e.parts.join('');
+    addMsg({ id:p.id, from:'peer', kind:'audio', payload: full, dur: e.dur, ts: e.ts });
+    ping();
+  }
+}
+
+/* 提示音 + 震动 */
+let actx = null, lastPing = 0;
+function ping(){
+  if(now() - lastPing < 900) return;
+  lastPing = now();
+  if(cfg.vib && navigator.vibrate){ try{ navigator.vibrate(35); }catch(e){} }
+  if(V.view !== 'chat') return;
+  try{
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.value = 880;
+    g.gain.setValueAtTime(0.0001, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.08, actx.currentTime + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.22);
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + 0.24);
+  }catch(e){}
+}
+
+/* =========================================================
+   7. 发送
+   ========================================================= */
+function sendText(){
+  const ta = $('#input');
+  const text = ta.value.trim();
+  if(!text) return;
+  if(text.length > 8000){ toast('太长了，一条最多 8000 字'); return; }
+  const id = uid();
+  addMsg({ id, from:'me', kind:'text', body:text, ts: now(), status:'sending' });
+  pubReliable({ t:'m', id, from: cfg.me, kind:'text', body:text, ts: now() });
+  ta.value = ''; ta.style.height = 'auto'; syncSend();
+}
+
+function sendSticker(em){
+  const id = uid();
+  addMsg({ id, from:'me', kind:'sticker', body:em, ts: now(), status:'sending' });
+  pubReliable({ t:'m', id, from: cfg.me, kind:'sticker', body:em, ts: now() });
+}
+
+let lastTy = 0;
+function maybeTyping(){
+  if(!cfg.pass) return;
+  if(now() - lastTy < 2500) return;
+  lastTy = now();
+  pub({ t:'ty', me: cfg.me });
+}
+
+/* —— 录音 —— */
+let recorder = null, recChunks = [], recStart = 0, recTimer = null, recWanted = false, recStarting = false;
+const MAX_REC = 20;
+
+async function startRec(){
+  if(recorder || recStarting) return;
+  recStarting = true;
+  let stream;
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true } });
+  }catch(e){
+    recStarting = false;
+    toast('拿不到麦克风权限，检查一下系统设置');
+    return;
+  }
+  const cands = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/aac','audio/ogg;codecs=opus'];
+  let mt = '';
+  for(const c of cands){ if(window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(c)){ mt = c; break; } }
+  try{
+    recorder = mt ? new MediaRecorder(stream, { mimeType: mt }) : new MediaRecorder(stream);
+  }catch(e1){
+    try{ recorder = new MediaRecorder(stream); }
+    catch(e2){
+      try{ stream.getTracks().forEach(t => t.stop()); }catch(_){}
+      recStarting = false;
+      toast('这台设备的录音格式不支持');
+      return;
+    }
+  }
+  recStarting = false;
+
+  recChunks = []; recStart = now();
+  recorder.ondataavailable = e => { if(e.data && e.data.size) recChunks.push(e.data); };
+  recorder.onstop = () => {
+    stream.getTracks().forEach(t=>t.stop());
+    const dur = (now() - recStart) / 1000;
+    const blob = new Blob(recChunks, { type: recorder.mimeType || 'audio/webm' });
+    recorder = null;
+    clearInterval(recTimer); removeRecUI();
+    if(dur < 0.7){ toast('太短啦'); return; }
+    handleRecorded(blob, dur);
+  };
+  recorder.start();
+
+  // 手指已经松开了（麦克风启动慢了），就别录了
+  if(!recWanted){ stopRec(); }
+
+  const el = document.createElement('div');
+  el.className = 'rec-dot'; el.id = 'recUI';
+  el.innerHTML = '<i></i><span id="recT">0.0"</span><span style="opacity:.6">松开发送</span>';
+  document.body.appendChild(el);
+  recTimer = setInterval(()=>{
+    const d = (now() - recStart)/1000;
+    const t = document.getElementById('recT');
+    if(t) t.textContent = d.toFixed(1) + '"';
+    if(d >= MAX_REC) stopRec();
+  }, 100);
+}
+function stopRec(){
+  if(recorder && recorder.state !== 'inactive'){ try{ recorder.stop(); }catch(e){} }
+}
+function removeRecUI(){
+  const el = document.getElementById('recUI');
+  if(el) el.remove();
+}
+
+/* 把录音转成通用 WAV（8kHz 单声道 16bit），iPhone / 安卓都能播 */
+async function blobToWav(blob){
+  const ab = await blob.arrayBuffer();
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AC();
+  const audioBuf = await new Promise((res, rej) => {
+    const p = ctx.decodeAudioData(ab.slice(0), res, rej);
+    if(p && p.then) p.then(res, rej);
+  });
+  await ctx.close();
+  // iOS 上某些版本会拒绝 8kHz 的 OfflineAudioContext，逐级降级而不是直接失败
+  let rendered = null, rate = 16000;
+  const tryRates = [16000, 8000, Math.round(audioBuf.sampleRate) || 44100];
+  for(const r of tryRates){
+    try{
+      const len = Math.max(1, Math.ceil(audioBuf.duration * r));
+      const off = new OfflineAudioContext(1, len, r);
+      const src = off.createBufferSource();
+      src.buffer = audioBuf; src.connect(off.destination); src.start();
+      rendered = await off.startRendering();
+      rate = r;
+      break;
+    }catch(e){ rendered = null; }
+  }
+  if(!rendered) throw new Error('重采样失败');
+  const pcm = rendered.getChannelData(0);
+  const n = pcm.length;
+  const bytes = new Uint8Array(44 + n * 2);
+  const v = new DataView(bytes.buffer);
+  const w = (o, s) => { for(let i=0;i<s.length;i++) v.setUint8(o+i, s.charCodeAt(i)); };
+  w(0,'RIFF'); v.setUint32(4, 36 + n*2, true); w(8,'WAVE'); w(12,'fmt ');
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,rate,true); v.setUint32(28,rate*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+  w(36,'data'); v.setUint32(40, n*2, true);
+  for(let i=0;i<n;i++){
+    const s = Math.max(-1, Math.min(1, pcm[i]));
+    v.setInt16(44 + i*2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return bytes;
+}
+
+async function handleRecorded(blob, dur){
+  let wav;
+  try { wav = await blobToWav(blob); }
+  catch(e){ toast('这段语音处理失败，再试一次'); return; }
+  const data = b64(wav);
+  if(data.length > 600000){ toast('语音太长了'); return; }
+  const id = uid();
+  const CH = 48000;
+  const n = Math.ceil(data.length / CH);
+  for(let i=0;i<n;i++){
+    pub({ t:'m', id, from: cfg.me, kind:'audio', i, n, dur: Math.round(dur*10)/10, ts: now(), d: data.slice(i*CH, (i+1)*CH) });
+  }
+  addMsg({ id, from:'me', kind:'audio', payload: data, dur: Math.round(dur*10)/10, ts: now(), status:'sending' });
+}
+
+/* 播放 */
+let curAudio = null, curAudioUrl = null;
+function stopAudio(){
+  if(curAudio){ try{ curAudio.pause(); }catch(e){} try{ curAudio.onended = null; }catch(e){} curAudio = null; }
+  if(curAudioUrl){ try{ URL.revokeObjectURL(curAudioUrl); }catch(e){} curAudioUrl = null; }
+  $$('.audio-bub.playing').forEach(x=>x.classList.remove('playing'));
+}
+function playAudio(id){
+  const m = cfg.msgs.find(x => x.id === id);
+  if(!m || !m.payload) return;
+  const el = document.querySelector('.audio-bub[data-aid="'+id+'"]');
+  stopAudio();
+  const bin = unb64(m.payload);
+  const url = URL.createObjectURL(new Blob([bin], { type:'audio/wav' }));
+  const a = new Audio(url);
+  curAudio = a; curAudioUrl = url;
+  if(el) el.classList.add('playing');
+  a.onended = () => stopAudio();
+  a.play().catch(()=>{ stopAudio(); toast('播放失败'); });
+}
+
+/* =========================================================
+   8. 表情面板
+   ========================================================= */
+const EMO = ('😀 😁 😂 🤣 😊 😇 🙂 🙃 😉 😍 🥰 😘 😋 😛 😜 🤪 🤨 🧐 🤓 😎 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 🤥 😶 😐 😑 😬 🙄 😯 😮 😲 🥱 😴 😪 😵 🤐 🥴 🤢 🤮 🤧 😷 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💕 💞 💓 💗 💖 💘 💝 👍 👎 👌 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🖐️ 🖖 👋 🤝 🙏 💪 🌙 ⭐ ✨ 🔥 🎉 🎊 💯 💤 🐟 🐠 🌸 🌈 ☀️').split(' ');
+
+let emoTab = 'emo';
+function openEmoji(forceOpen){
+  const p = $('#emojiPanel');
+  if(!p) return;
+  if(!forceOpen && !p.hidden){ closeEmoji(); return; }
+  p.innerHTML =
+    '<div class="emo-tabs"><button class="emo-tab '+(emoTab==='emo'?'act':'')+'" data-tb="emo">表情</button>'+
+    '<button class="emo-tab '+(emoTab==='big'?'act':'')+'" data-tb="big">大表情</button></div>'+
+    '<div class="emo-grid '+(emoTab==='big'?'big':'')+'">'+
+    EMO.map(e=>'<button data-em="'+e+'">'+e+'</button>').join('')+'</div>';
+  p.hidden = false;
+  $('#btnEmoji') && $('#btnEmoji').classList.add('on');
+}
+function closeEmoji(){
+  const p = $('#emojiPanel');
+  if(p){ p.hidden = true; p.innerHTML = ''; }
+  $('#btnEmoji') && $('#btnEmoji').classList.remove('on');
+}
+
+/* =========================================================
+   9. 悬浮球（紧急逃生）
+   ========================================================= */
+const orbState = { x:0, y:0, dragged:false, timer:null, lp:false };
+function placeOrb(reset){
+  const o = $('#orb');
+  if(!o) return;
+  const W = innerWidth, H = innerHeight;
+  if(!orbState.x || reset){
+    orbState.x = W - 62;
+    orbState.y = H * 0.42;
+  }
+  orbState.x = clamp(orbState.x, 6, W - 52);
+  orbState.y = clamp(orbState.y, 60, H - 70);
+  o.style.left = orbState.x + 'px';
+  o.style.top = orbState.y + 'px';
+  o.style.right = 'auto';
+}
+
+function bindOrb(){
+  const o = $('#orb');
+  let sx = 0, sy = 0, ox = 0, oy = 0, moved = false, longFired = false;
+
+  o.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    sx = e.clientX; sy = e.clientY;
+    ox = orbState.x; oy = orbState.y;
+    moved = false; longFired = false;
+    try { o.setPointerCapture(e.pointerId); } catch(_){}
+    orbState.timer = setTimeout(()=>{
+      longFired = true;
+      escapeToDecoy();
+    }, 620);
+  });
+
+  o.addEventListener('pointermove', e => {
+    if(!orbState.timer && !moved) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if(Math.abs(dx) > 6 || Math.abs(dy) > 6){
+      moved = true;
+      clearTimeout(orbState.timer); orbState.timer = null;
+      orbState.x = ox + dx; orbState.y = oy + dy;
+      placeOrb();
+    }
+  });
+
+  const up = () => {
+    clearTimeout(orbState.timer); orbState.timer = null;
+    if(longFired || moved) return;
+    panic();
+  };
+  o.addEventListener('pointerup', up);
+  o.addEventListener('pointercancel', () => { clearTimeout(orbState.timer); orbState.timer = null; });
+}
+
+/* 一键伪装：瞬间回到计算器 */
+function panic(){
+  closeEmoji();
+  stopAudio();                 // 伪装时别让语音继续外放
+  recWanted = false;
+  stopRec();                   // 伪装时别让麦克风亮着
+  removeRecUI();               // 别把"松开发送"的胶囊留在计算器上
+  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  showCalc();
+}
+
+/* 长按：跳到事先设好的"安全页面" */
+function escapeToDecoy(){
+  const url = cfg.decoy || 'https://www.baidu.com';
+  try { location.replace(url); } catch(e){ panic(); }
+}
+
+/* =========================================================
+   10. 设置面板
+   ========================================================= */
+function openSetup(first){
+  const s = $('#sheet'), inn = $('#sheetIn');
+  const paired = !!cfg.pass;
+  inn.innerHTML = `
+    <h3>${first ? '先配个对吧 🐟' : '设置'}</h3>
+    <p class="hint">${first
+      ? '两个人要填<b>同一个口令</b>才能连上。一个人点「生成口令」，把口令或链接发给对方，对方填进来就好。消息在手机上加密，中转服务器只看得到乱码。'
+      : '口令改了要两边都改，否则收不到消息。'}</p>
+
+    <div class="fld">
+      <label>我的名字</label>
+      <input type="text" id="fMe" maxlength="16" placeholder="随便起，比如 小鱼" value="${esc(cfg.me)}">
+    </div>
+
+    <div class="fld">
+      <label>两人的口令（必须一模一样）</label>
+      <div class="rowin">
+        <input type="password" id="fPass" placeholder="点右侧生成" value="${esc(cfg.pass)}">
+        <button class="mini" id="fEye" aria-label="显示口令">👁</button>
+        <button class="mini" id="fGen">生成</button>
+      </div>
+    </div>
+    <button class="mini" id="fCopy" style="width:100%;margin-bottom:14px">复制口令 + 链接发给对方</button>
+
+    <div class="fld">
+      <label>解锁暗号（打开计算器后输入这个再按 =）</label>
+      <input type="text" id="fSecret" inputmode="numeric" maxlength="20" value="${esc(cfg.secret)}">
+    </div>
+
+    <div class="fld">
+      <label>长按悬浮球跳到</label>
+      <input type="url" id="fDecoy" value="${esc(cfg.decoy)}" placeholder="https://www.baidu.com">
+    </div>
+
+    <div class="sw"><span>切到后台自动变回计算器<small>手机一离开这个页面就自动伪装</small></span><div class="tg ${cfg.autoHide?'on':''}" id="fAuto"></div></div>
+    <div class="sw"><span>来消息震动<small>不显眼，但你自己能感觉到</small></span><div class="tg ${cfg.vib?'on':''}" id="fVib"></div></div>
+    <div class="sw"><span>后台弹通知<small>⚠️ 通知会显示消息内容，可能被别人看到。默认关</small></span><div class="tg ${cfg.notify?'on':''}" id="fNotify"></div></div>
+
+    <div class="sec-t">中转服务器</div>
+    <div class="fld">
+      <input type="text" id="fBroker" value="${esc(cfg.broker)}" placeholder="${BROKERS[0]}（留空自动选）">
+    </div>
+
+    <button class="btn" id="fSave">${paired ? '保存' : '开始'}</button>
+    <button class="btn ghost" id="fClose" style="margin-top:8px">取消</button>
+    ${paired ? '<div class="sec-t">危险操作</div><button class="btn danger" id="fWipe">清空全部记录并解除配对</button>' : ''}
+  `;
+  s.hidden = false;
+
+  const gen = () => {
+    const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = '';
+    const rnd = crypto.getRandomValues(new Uint8Array(20));
+    for(let i=0;i<20;i++){
+      if(i && i % 5 === 0) out += '-';
+      out += A[rnd[i] % A.length];
+    }
+    $('#fPass').value = out;
+  };
+
+  $('#fGen').onclick = gen;
+  $('#fEye').onclick = () => {
+    const el = $('#fPass');
+    el.type = el.type === 'password' ? 'text' : 'password';
+  };
+  $('#fCopy').onclick = async () => {
+    const p = $('#fPass').value.trim();
+    if(!p){ toast('先点生成'); return; }
+    const link = location.origin + location.pathname + '#c=' + encodeURIComponent(p);
+    const text = '口令：' + p + '\n链接：' + link;
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch(e){}
+    if(!ok){
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); ok = true; } catch(_){}
+      ta.remove();
+    }
+    toast(ok ? '已复制，发给 Ta' : '复制失败，手动把口令发过去吧');
+  };
+  $('#fAuto').onclick = () => { cfg.autoHide = !cfg.autoHide; $('#fAuto').classList.toggle('on', cfg.autoHide); };
+  $('#fVib').onclick = () => { cfg.vib = !cfg.vib; $('#fVib').classList.toggle('on', cfg.vib); };
+  $('#fNotify').onclick = async () => {
+    if(!cfg.notify){
+      if(typeof Notification === 'undefined'){ toast('这台设备不支持通知'); return; }
+      let perm = Notification.permission;
+      if(perm === 'default'){ try { perm = await Notification.requestPermission(); } catch(e){} }
+      if(perm !== 'granted'){ toast('没给通知权限，去系统设置里开一下'); return; }
+    }
+    cfg.notify = !cfg.notify;
+    $('#fNotify').classList.toggle('on', cfg.notify);
+  };
+  $('#fClose').onclick = () => { s.hidden = true; };
+  if($('#fWipe')) $('#fWipe').onclick = () => {
+    if(!confirm('确定清空？聊天记录会全部消失，配对也要重新弄。')) return;
+    ['pass','msgs'].forEach(LS.del);
+    cfg.pass = ''; cfg.msgs = []; cfg.peer = '';
+    try { location.reload(); } catch(e){}
+  };
+
+  $('#fSave').onclick = async () => {
+    const me = $('#fMe').value.trim();
+    let pass = $('#fPass').value.trim();
+    const secret = $('#fSecret').value.trim() || DEFAULT_SECRET;
+    if(!me){ toast('先填个名字'); return; }
+    if(!pass){ toast('需要口令才能连上对方'); return; }
+    if(pass.length < 12){ toast('口令太短，至少 12 位（用「生成」最稳）'); return; }
+    if(!/^[1-9]\d{3,14}$/.test(secret)){ toast('暗号要用数字，4–15 位，且不能以 0 开头'); return; }
+
+    const newBroker = $('#fBroker').value.trim();
+    const passChanged = (pass !== cfg.pass) || (newBroker !== cfg.broker);
+
+    cfg.me = me; cfg.pass = pass; cfg.secret = secret;
+    cfg.decoy = $('#fDecoy').value.trim() || 'https://www.baidu.com';
+    cfg.broker = newBroker;
+    saveCfg();
+    s.hidden = true;
+
+    if(passChanged) net.queue.length = 0;   // 旧 topic 上没发出去的消息作废
+    teardownNet();                          // 关键：先拆旧连接，再连新的
+    let d;
+    try { d = await derive(cfg.pass); }
+    catch(e){ toast('加密初始化失败，页面必须用 https 打开'); return; }
+    KEY = d.key; TOPIC = d.topic;
+    showChat();
+    connect();
+    toast('连上了，等 Ta 回消息吧');
+  };
+}
+
+/* =========================================================
+   11. 事件绑定
+   ========================================================= */
+function syncSend(){
+  const ta = $('#input');
+  $('#sendBtn').classList.toggle('ready', !!ta.value.trim());
+}
+function autoGrow(){
+  const ta = $('#input');
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 110) + 'px';
+}
+
+function bind(){
+  // 计算器按键
+  $$('#calc .k').forEach(b => {
+    b.addEventListener('click', () => { try{ calcKey(b.dataset.k); }catch(e){} });
+  });
+
+  // 键盘（电脑上调试用）
+  addEventListener('keydown', e => {
+    if(V.view !== 'calc') return;
+    const ae = document.activeElement;
+    if(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;   // 在填设置表单别抢键
+    const k = e.key;
+    if(/^[0-9.]$/.test(k)) calcKey(k);
+    else if(k === 'Enter' || k === '=') calcKey('=');
+    else if(k === 'Backspace') calcKey('DEL');
+    else if(k === 'Escape') calcKey('AC');
+    else if('+-*/'.includes(k)) calcKey(k);
+    else if(k === '%') calcKey('%');
+  });
+
+  bindOrb();
+
+  // 聊天
+  $('#btnHome').onclick = () => panic();
+  $('#btnGear').onclick = () => openSetup(false);
+  $('#btnEmoji').onclick = () => { openEmoji(); $('#btnEmoji').classList.toggle('on', !$('#emojiPanel').hidden); };
+
+  $('#sendBtn').onclick = sendText;
+
+  const ta = $('#input');
+  ta.addEventListener('input', () => { autoGrow(); syncSend(); maybeTyping(); });
+  ta.addEventListener('keydown', e => {
+    if(e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); sendText(); }
+  });
+
+  $('#emojiPanel').addEventListener('click', e => {
+    const tb = e.target.closest('[data-tb]');
+    if(tb){ emoTab = tb.dataset.tb; openEmoji(true); return; }
+    const em = e.target.closest('[data-em]');
+    if(!em) return;
+    const ch = em.dataset.em;
+    if(emoTab === 'big'){ sendSticker(ch); return; }
+    const i = $('#input');
+    i.value += ch; autoGrow(); syncSend();
+  });
+
+  // 语音：按住说话
+  const mic = $('#btnMic');
+  mic.addEventListener('pointerdown', e => { e.preventDefault(); recWanted = true; startRec(); });
+  mic.addEventListener('pointerup', () => { recWanted = false; stopRec(); });
+  mic.addEventListener('pointercancel', () => { recWanted = false; stopRec(); });
+  mic.addEventListener('pointerleave', () => { if(recorder){ recWanted = false; stopRec(); } });
+
+  // 点语音播放 / 长按消息删除
+  const msgsBox = $('#msgs');
+  let lpT = null, lpMuted = false;
+
+  msgsBox.addEventListener('pointerdown', e => {
+    const bub = e.target.closest && e.target.closest('.bub');
+    if(!bub || !bub.dataset.mid) return;
+    const id = bub.dataset.mid;
+    clearTimeout(lpT);
+    lpT = setTimeout(() => {
+      lpT = null; lpMuted = true;
+      if(confirm('删掉这条消息？（只删你手机上的记录）')){
+        cfg.msgs = cfg.msgs.filter(m => m.id !== id);
+        saveMsgs(); renderMsgs();
+        toast('已删除');
+      }
+      setTimeout(() => { lpMuted = false; }, 500);
+    }, 650);
+  });
+  ['pointerup','pointercancel','pointerleave','pointermove'].forEach(ev =>
+    msgsBox.addEventListener(ev, () => { if(lpT){ clearTimeout(lpT); lpT = null; } })
+  );
+
+  msgsBox.addEventListener('click', e => {
+    if(lpMuted) return;
+    const el = e.target.closest('.audio-bub');
+    if(el) playAudio(el.dataset.aid);
+  });
+
+  // 后台自动伪装
+  document.addEventListener('visibilitychange', () => {
+    if(document.hidden && cfg.autoHide && V.view === 'chat') panic();
+  });
+
+  // 安卓返回键 / 浏览器返回
+  addEventListener('popstate', () => {
+    V.pushed = false;
+    if(V.view === 'chat') panic();
+  });
+
+  addEventListener('resize', () => placeOrb(false));
+}
+
+/* =========================================================
+   12. 启动
+   ========================================================= */
+async function boot(){
+  renderCalc();
+  bind();
+
+  // 链接里带口令（读完立刻从地址栏抹掉，别留在历史和截图里）
+  const h = location.hash;
+  if(h.startsWith('#c=')){
+    const code = decodeURIComponent(h.slice(3));
+    try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
+    if(code){
+      if(!cfg.pass){
+        cfg.pass = code;
+        saveCfg(['pass']);
+        toast('口令已带入，输入暗号解锁后填个名字就行');
+      } else if(code !== cfg.pass && confirm('这个链接带的是另一个口令，要换成它吗？')){
+        cfg.pass = code;
+        saveCfg(['pass']);
+        teardownNet();
+        toast('口令已更换');
+      }
+    }
+  }
+
+  if(cfg.pass && cfg.me){
+    try{
+      const d = await derive(cfg.pass);
+      KEY = d.key; TOPIC = d.topic;
+    }catch(e){}
+  }
+  showCalc();
+}
+
+/* Service Worker：让浏览器允许「安装到主屏幕」，并且断网也能打开外壳 */
+if('serviceWorker' in navigator && location.protocol === 'https:'){
+  addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+
+boot();
+
+})();
+</script>
+</body>
+</html>

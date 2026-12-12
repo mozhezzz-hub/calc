@@ -1,5 +1,5 @@
 /* 计算器 App 的离线缓存 / 可安装支持 */
-const CACHE = 'calc-v4';
+const CACHE = 'calc-v5';
 const ASSETS = ['./', './index.html', './mqtt.min.js', './manifest.json', './icon-192.png', './icon-180.png'];
 
 self.addEventListener('install', e => {
@@ -41,5 +41,17 @@ self.addEventListener('fetch', e => {
       caches.open(CACHE).then(c => c.put(req, cp)).catch(() => {});
       return res;
     }).catch(() => hit))
+  );
+});
+
+
+/* 点开通知 → 回到应用 */
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+      for (const c of cs) { if ('focus' in c) return c.focus(); }
+      if (clients.openWindow) return clients.openWindow('./');
+    })
   );
 });

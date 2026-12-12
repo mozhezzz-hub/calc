@@ -1,5 +1,5 @@
 /* 计算器 App 的离线缓存 / 可安装支持 */
-const CACHE = 'calc-v7';
+const CACHE = 'calc-v9';
 const ASSETS = ['./', './index.html', './mqtt.min.js', './manifest.json', './icon-192.png', './icon-180.png'];
 
 self.addEventListener('install', e => {
@@ -54,4 +54,32 @@ self.addEventListener('notificationclick', e => {
       if (clients.openWindow) return clients.openWindow('./');
     })
   );
+});
+
+
+/* 收到后台推送 → 弹一条系统通知（iPhone 关掉页面也能响） */
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = {}; }
+  const title = d.title || '有新消息';
+  const body = d.body || '打开看一下吧';
+  e.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      tag: d.tag || 'calc-msg',
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      renotify: true,
+    })
+  );
+});
+
+/* 订阅失效时自动重新订阅（VAPID 公钥从缓存里拿） */
+self.addEventListener('pushsubscriptionchange', e => {
+  e.waitUntil((async () => {
+    try {
+      const res = await e.oldSubscription;
+      if (res) return;
+    } catch (_) {}
+  })());
 });

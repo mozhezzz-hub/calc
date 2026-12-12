@@ -41,9 +41,16 @@ input,textarea{font:inherit}
 }
 #calc[hidden]{display:none}
 .calc-brand{
-  font-size:12px;letter-spacing:.14em;color:#4c5563;text-align:center;padding:8px 0 2px;
-  text-transform:uppercase;
+  position:relative;font-size:12px;letter-spacing:.14em;color:#4c5563;text-align:center;
+  padding:8px 0 2px;text-transform:uppercase;
 }
+.sci-toggle{position:absolute;right:0;top:50%;transform:translateY(-50%);
+  width:38px;height:30px;display:flex;align-items:center;justify-content:center;
+  color:#5b6472;font-size:17px;border-radius:9px}
+.sci-toggle:active{background:#1b2029}
+.keys.sci{margin-bottom:9px}
+.keys.sci .k{height:clamp(40px,9.2vw,54px);border-radius:14px;background:#141a22;
+  color:#8fb8e8;font-size:clamp(15px,4.4vw,19px)}
 .calc-disp{
   flex:1;display:flex;flex-direction:column;justify-content:flex-end;
   align-items:flex-end;padding:8px 6px 14px;min-height:90px;overflow:hidden;
@@ -147,17 +154,32 @@ input,textarea{font:inherit}
 .audio-bub.playing .pl{background:rgba(0,0,0,.2)}
 
 .composer{
-  display:flex;align-items:flex-end;gap:8px;
-  padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);
-  background:rgba(255,255,255,.96);backdrop-filter:blur(14px);
-  border-top:1px solid rgba(0,0,0,.07);
+  display:flex;align-items:flex-end;gap:7px;
+  padding:8px 10px 8px;
+  background:rgba(255,255,255,.97);backdrop-filter:blur(14px);
+  border-top:1px solid rgba(0,0,0,.06);
 }
+.iwrap{flex:1;min-width:0;display:flex;align-items:center;gap:2px;background:#f2f3f6;
+  border-radius:22px;padding:3px 5px 3px 14px;transition:background .15s}
+.iwrap:focus-within{background:#eef1f5}
 #input{
-  flex:1;min-height:38px;max-height:110px;padding:9px 12px;border-radius:19px;
-  border:1px solid #e2e6ec;background:#f7f8fa;color:#1b2129;font-size:16px;
-  resize:none;outline:none;line-height:1.4;-webkit-user-select:text;user-select:text;
+  flex:1;min-width:0;max-height:100px;padding:9px 0;border:0;background:transparent;
+  color:#1b2129;font-size:16px;resize:none;outline:none;line-height:1.4;
+  -webkit-user-select:text;user-select:text;
 }
-#input:focus{border-color:#cbd3dd;background:#fff}
+.cbtn.in{width:32px;height:32px;font-size:19px;color:#5b6472}
+#sendBtn{display:none;width:auto;min-width:54px;height:32px;border-radius:16px;
+  background:var(--accent2);color:#fff;font-size:13.5px;font-weight:600;padding:0 12px}
+#sendBtn.ready{display:flex}
+#btnMore.hide{display:none}
+#morePanel{background:#fff;border-top:1px solid rgba(0,0,0,.06);
+  padding:14px 10px calc(env(safe-area-inset-bottom) + 14px);
+  display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+#morePanel[hidden]{display:none}
+.mp-btn{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:23px;
+  padding:10px 0;border-radius:14px;background:#f6f7fa;color:#4a5462}
+.mp-btn span{font-size:12px;color:#7c8797}
+.mp-btn:active{background:#eaeef5}
 .cbtn{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;flex:none;color:#4a5462}
 .cbtn:active{background:rgba(0,0,0,.06)}
 .cbtn.on{background:#e8eef7;color:var(--accent2)}
@@ -254,10 +276,20 @@ input,textarea{font:inherit}
 
 <!-- ================= 计算器（伪装层） ================= -->
 <div id="calc">
-  <div class="calc-brand" id="calcBrand">计算器</div>
+  <div class="calc-brand" id="calcBrand"><button class="sci-toggle" id="sciToggle" aria-label="科学计算">≡</button>计算器</div>
   <div class="calc-disp">
     <div id="cdSub"></div>
     <div id="cdMain">0</div>
+  </div>
+  <div class="keys sci" id="sciPad" hidden>
+    <button class="k" data-k="RT">√</button>
+    <button class="k" data-k="SQ">x²</button>
+    <button class="k" data-k="POW">xʸ</button>
+    <button class="k" data-k="PI">π</button>
+    <button class="k" data-k="(">(</button>
+    <button class="k" data-k=")">)</button>
+    <button class="k" data-k="INV">1/x</button>
+    <button class="k" data-k="%">%</button>
   </div>
   <div class="keys">
     <button class="k fn" data-k="AC">AC</button>
@@ -294,11 +326,20 @@ input,textarea{font:inherit}
   </div>
   <div class="msgs" id="msgs"></div>
   <div class="composer">
-    <button class="cbtn" id="btnEmoji" aria-label="表情">😊</button>
-    <button class="cbtn" id="btnPic" aria-label="发图片">🖼</button>
-    <textarea id="input" rows="1" placeholder="说点什么…" enterkeyhint="send"></textarea>
-    <button class="cbtn" id="btnMic" aria-label="语音">🎤</button>
-    <button class="cbtn" id="sendBtn" aria-label="发送">↑</button>
+    <button class="cbtn" id="btnPanels" aria-label="表情包">⊞</button>
+    <div class="iwrap">
+      <textarea id="input" rows="1" placeholder="发消息或按住说话…" enterkeyhint="send"></textarea>
+      <button class="cbtn in" id="btnMic" aria-label="语音">🎤</button>
+      <button class="cbtn in" id="btnEmoji" aria-label="表情">😊</button>
+      <button class="cbtn in" id="btnMore" aria-label="更多">⊕</button>
+      <button class="cbtn in" id="sendBtn" aria-label="发送">发送</button>
+    </div>
+  </div>
+  <div id="morePanel" hidden>
+    <button class="mp-btn" id="btnPic">🖼<span>图片</span></button>
+    <button class="mp-btn" id="btnWall">🎨<span>背景</span></button>
+    <button class="mp-btn" id="btnGear2">⚙<span>设置</span></button>
+    <button class="mp-btn" id="btnClear2">🧹<span>清屏</span></button>
   </div>
   <div id="emojiPanel" hidden></div>
 </div>
@@ -384,13 +425,14 @@ const cfg = {
   stk:        LS.get('stk', {}),
   wall:       LS.get('wall', ''),
   fullscreen: LS.get('fullscreen', true),
+  remark:     LS.get('remark', ''),
   msgs:     LS.get('msgs', [])
 };
 // 一次性迁移：旧版默认「一切后台就变计算器」，太累。改成默认关，只靠悬浮球。
 if(!LS.get('mig-ah2', false)){ cfg.autoHide = false; LS.set('autoHide', false); LS.set('mig-ah2', true); }
 
 function saveCfg(keys){
-  (keys||['secret','pass','me','peer','broker','decoy','autoHide','vib','notify','avatar','peerAvatar','stk','wall','fullscreen']).forEach(k=>LS.set(k,cfg[k]));
+  (keys||['secret','pass','me','peer','broker','decoy','autoHide','vib','notify','avatar','peerAvatar','stk','wall','fullscreen','remark']).forEach(k=>LS.set(k,cfg[k]));
 }
 
 /* =========================================================
@@ -597,77 +639,163 @@ function pubReliable(obj){
 /* =========================================================
    4. 计算器（伪装层）
    ========================================================= */
-const C = { cur:'0', acc:null, op:null, wait:false, err:false };
+const C = { expr: '', res: null, err: false };
+const CALC_MAX = 42;
 
 function fmt(n){
   if(!isFinite(n)) return '错误';
-  let s = Math.abs(n) < 1e15 ? (Math.round(n*1e10)/1e10).toString() : n.toExponential(6);
-  return s;
+  const a = Math.abs(n);
+  if(a !== 0 && (a < 1e-9 || a >= 1e15)) return n.toExponential(6);
+  let out = String(Math.round(n * 1e10) / 1e10);
+  if(out.includes('e')) out = n.toExponential(6);
+  return out;
 }
+
 function renderCalc(){
   const main = $('#cdMain'), sub = $('#cdSub');
   if(!main) return;
-  let show = C.err ? '错误' : C.cur;
-  if(show.length > 11) show = show.length > 16 ? Number(show).toExponential(6) : show;
+  let show = '', top = '';
+  if(C.err){ show = '错误'; top = C.expr; }
+  else if(C.res !== null){ show = fmt(C.res); top = C.expr; }
+  else { show = C.expr || '0'; }
   main.textContent = show;
-  main.style.fontSize = show.length > 10 ? 'clamp(26px,8vw,44px)' : '';
-  let s = '';
-  if(C.acc !== null && C.op) s = fmt(C.acc) + ' ' + C.op;
-  sub.textContent = s;
+  main.style.fontSize = show.length > 10 ? 'clamp(24px,7.6vw,42px)' : '';
+  sub.textContent = top;
 }
-function calcReset(){ C.cur='0'; C.acc=null; C.op=null; C.wait=false; C.err=false; renderCalc(); }
-function calcDigit(d){
+
+function calcReset(){ C.expr = ''; C.res = null; C.err = false; renderCalc(); }
+
+function push(s){
   if(C.err) calcReset();
-  if(C.wait){ C.cur = (d==='.' ? '0.' : d); C.wait = false; }
-  else if(d === '.'){ if(C.cur.includes('.')) return; C.cur += '.'; }
-  else { C.cur = (C.cur === '0') ? d : C.cur + d; }
-  if(C.cur.replace('-','').replace('.','').length > 15) C.cur = C.cur.slice(0, -1);
+  if(C.res !== null){ C.expr = ''; C.res = null; }   // 出结果后再按数字 → 重新开始
+  if(C.expr.length + s.length > CALC_MAX) return;
+  C.expr += s;
   renderCalc();
 }
-function calcOp(o){
-  if(C.err) return;
-  const v = parseFloat(C.cur) || 0;
-  if(C.acc !== null && C.op && !C.wait){
-    const r = apply(C.acc, v, C.op);
-    C.acc = r; C.cur = fmt(r);
-  } else { C.acc = v; }
-  C.op = o; C.wait = true;
-  renderCalc();
+
+/* ---------- 表达式求值（支持括号 / 根号 / 乘方 / π） ---------- */
+function tokenize(src){
+  const t = [];
+  let i = 0;
+  const isD = c => c >= '0' && c <= '9';
+  while(i < src.length){
+    const c = src[i];
+    if(c === ' '){ i++; continue; }
+    if(isD(c) || c === '.'){
+      let j = i, dots = 0;
+      while(j < src.length && (isD(src[j]) || src[j] === '.')){
+        if(src[j] === '.' && ++dots > 1) break;
+        j++;
+      }
+      const num = parseFloat(src.slice(i, j));
+      if(!isFinite(num)) throw new Error('num');
+      t.push({ type:'num', v: num });
+      i = j; continue;
+    }
+    if(c === 'π'){ t.push({ type:'num', v: Math.PI }); i++; continue; }
+    if(c === 'e'){ t.push({ type:'num', v: Math.E }); i++; continue; }
+    if('+-*/^()√'.includes(c)){ t.push({ type:'op', v: c }); i++; continue; }
+    throw new Error('bad char ' + c);
+  }
+  return t;
 }
-function apply(a,b,o){
-  switch(o){ case '+': return a+b; case '-': return a-b; case '*': return a*b;
-             case '/': return b === 0 ? NaN : a/b; }
-  return b;
+
+function evalExpr(src){
+  const t = tokenize(src);
+  let i = 0;
+  const peek = () => t[i];
+  const take = () => t[i++];
+
+  function expr(){
+    let v = term();
+    for(;;){
+      const p = peek();
+      if(p && p.type === 'op' && (p.v === '+' || p.v === '-')){
+        take();
+        const r = term();
+        v = p.v === '+' ? v + r : v - r;
+      } else break;
+    }
+    return v;
+  }
+  function term(){
+    let v = unary();
+    for(;;){
+      const p = peek();
+      if(p && p.type === 'op' && (p.v === '*' || p.v === '/')){
+        take();
+        const r = unary();
+        v = p.v === '*' ? v * r : (r === 0 ? NaN : v / r);
+      } else break;
+    }
+    return v;
+  }
+  function unary(){
+    const p = peek();
+    if(p && p.type === 'op' && p.v === '-'){ take(); return -unary(); }
+    if(p && p.type === 'op' && p.v === '+'){ take(); return unary(); }
+    return power();
+  }
+  function power(){
+    const v = atom();
+    const p = peek();
+    if(p && p.type === 'op' && p.v === '^'){ take(); return Math.pow(v, unary()); }
+    return v;
+  }
+  function atom(){
+    const p = take();
+    if(!p) throw new Error('eof');
+    if(p.type === 'num') return p.v;
+    if(p.type === 'op'){
+      if(p.v === '('){
+        const v = expr();
+        const c = take();
+        if(!c || c.v !== ')') throw new Error('paren');
+        return v;
+      }
+      if(p.v === '√') return Math.sqrt(atom());
+    }
+    throw new Error('bad token');
+  }
+  const v = expr();
+  if(i !== t.length) throw new Error('trailing');
+  return v;
 }
+
 function calcEq(){
   if(C.err){ calcReset(); return; }
-  // —— 暗号检测 ——
-  if(C.cur === String(cfg.secret) && C.op === null){
-    unlock();
-    return;
-  }
-  if(C.op !== null && C.acc !== null){
-    const v = parseFloat(C.cur) || 0;
-    const r = apply(C.acc, v, C.op);
-    C.cur = fmt(r); C.acc = null; C.op = null; C.wait = true;
-    if(!isFinite(r)) C.err = true;
-    renderCalc();
-  }
+  const raw = C.expr.trim();
+  if(!raw) return;
+  if(raw === String(cfg.secret)){ unlock(); return; }   // 暗号
+  let v;
+  try { v = evalExpr(raw); }
+  catch(e){ C.err = true; renderCalc(); return; }
+  if(typeof v !== 'number' || !isFinite(v)){ C.err = true; renderCalc(); return; }
+  C.res = v;
+  renderCalc();
 }
+
 function calcKey(k){
-  if(k >= '0' && k <= '9') return calcDigit(k);
+  if(k >= '0' && k <= '9') return push(k);
   switch(k){
-    case '.': return calcDigit('.');
-    case 'AC': return calcReset();
+    case '.':   return push('.');
+    case 'AC':  return calcReset();
     case 'DEL':
       if(C.err){ calcReset(); return; }
-      if(C.wait){ return; }
-      C.cur = C.cur.length > 1 ? C.cur.slice(0, -1) : '0';
+      if(C.res !== null){ C.res = null; renderCalc(); return; }
+      C.expr = C.expr.slice(0, -1);
       renderCalc();
       return;
-    case '%': C.cur = fmt((parseFloat(C.cur) || 0) / 100); renderCalc(); return;
-    case '=': return calcEq();
-    default: return calcOp(k);
+    case '=':   return calcEq();
+    case '+': case '-': case '*': case '/': case '^': case '(': case ')': return push(k);
+    case 'PI':  return push('π');
+    case 'E':   return push('e');
+    case 'SQ':  return push('^2');
+    case 'POW': return push('^');
+    case 'INV': return push('^(-1)');
+    case 'RT':  return push('√');
+    case '%':   return push('/100');
+    default:    return;
   }
 }
 
@@ -713,12 +841,23 @@ function tryFullscreen(on){
   }catch(e){}
 }
 
+function lockPortrait(){
+  try{
+    if(screen.orientation && screen.orientation.lock){
+      const q = screen.orientation.lock('portrait');
+      if(q && q.catch) q.catch(()=>{});
+    }
+  }catch(e){}
+}
+
 function showChat(){
   V.view = 'chat';
   calcReset();                       // 每次进聊天都把计算器清干净
   $('#calc').hidden = true;
   $('#chat').hidden = false;
   $('#orb').hidden = false;
+  const mp = $('#morePanel');
+  if(mp) mp.hidden = true;
   placeOrb(true);
   renderMsgs();
   applyWall();
@@ -749,6 +888,7 @@ async function unlock(){
     }
   }
   if(cfg.fullscreen) tryFullscreen(true);
+  lockPortrait();
   const missed = unread;
   showChat();
   connect();
@@ -800,6 +940,8 @@ function notifyNew(m){
   try{ new Notification('新消息', { body, tag: 'calc-msg', silent: true }); }catch(e){}
 }
 
+function displayName(){ return cfg.remark || cfg.peer || '对方'; }
+
 function renderMsgs(){
   const box = $('#msgs');
   if(!box) return;
@@ -813,12 +955,12 @@ function renderMsgs(){
   box.innerHTML = parts.join('') || '<div class="notice">配对成功后，这里就是你们的小窝 🐟</div>';
   applyWall();
   const n = $('#peerName');
-  if(n) n.textContent = cfg.peer || '对方';
+  if(n) n.textContent = displayName();
   const pa = $('#peerAv');
   if(pa){
     pa.innerHTML = (cfg.peerAvatar && cfg.peerAvatar.slice(0,5) === 'data:')
       ? '<img src="' + esc(cfg.peerAvatar) + '" alt="">'
-      : esc(cfg.peerAvatar || String(cfg.peer || '').trim().slice(0,1));
+      : esc(cfg.peerAvatar || String(displayName()).trim().slice(0,1));
   }
 }
 
@@ -845,7 +987,7 @@ function bubbleHTML(m){
   const cls = mine ? 'row me' : 'row you';
   const mid = m.id ? ' data-mid="' + esc(m.id) + '"' : '';
   const tick = tickHTML(m);
-  const av = avatarHTML(mine ? cfg.avatar : cfg.peerAvatar, '', mine ? cfg.me : cfg.peer);
+  const av = avatarHTML(mine ? cfg.avatar : cfg.peerAvatar, '', mine ? cfg.me : displayName());
   let body;
 
   if(m.kind === 'audio'){
@@ -1588,6 +1730,11 @@ function openSetup(first){
     </div>
 
     <div class="fld">
+      <label>给 Ta 的备注（只有你看得到）</label>
+      <input type="text" id="fRemark" maxlength="16" placeholder="比如 小狗" value="${esc(cfg.remark)}">
+    </div>
+
+    <div class="fld">
       <label>解锁暗号（打开计算器后输入这个再按 =）</label>
       <input type="text" id="fSecret" inputmode="numeric" maxlength="20" value="${esc(cfg.secret)}">
     </div>
@@ -1710,20 +1857,28 @@ function openSetup(first){
     const passChanged = (pass !== cfg.pass) || (newBroker !== cfg.broker);
 
     cfg.me = me; cfg.pass = pass; cfg.secret = secret;
+    cfg.remark = ($('#fRemark').value || '').trim();
     cfg.decoy = $('#fDecoy').value.trim() || 'https://www.baidu.com';
     cfg.broker = newBroker;
     saveCfg();
     s.hidden = true;
 
-    if(passChanged) net.queue.length = 0;   // 旧 topic 上没发出去的消息作废
-    teardownNet();                          // 关键：先拆旧连接，再连新的
+    if(passChanged){ net.queue.length = 0; teardownNet(); }  // 换口令/换服务器才拆连接
     let d;
     try { d = await derive(cfg.pass); }
     catch(e){ toast('加密初始化失败，页面必须用 https 打开'); return; }
     KEY = d.key; TOPIC = d.topic;
-    showChat();
-    connect();
-    toast('连上了，等 Ta 回消息吧');
+
+    if(passChanged || !net.client){
+      showChat();
+      connect();
+      toast('连上了，等 Ta 回消息吧');
+    } else {
+      // 只是改了名字/备注/头像/背景，不断线
+      renderMsgs();
+      applyWall();
+      toast('已保存');
+    }
   };
 }
 
@@ -1732,7 +1887,10 @@ function openSetup(first){
    ========================================================= */
 function syncSend(){
   const ta = $('#input');
-  $('#sendBtn').classList.toggle('ready', !!ta.value.trim());
+  const has = !!ta.value.trim();
+  $('#sendBtn').classList.toggle('ready', has);
+  const more = $('#btnMore');
+  if(more) more.classList.toggle('hide', has);
 }
 function autoGrow(){
   const ta = $('#input');
@@ -1745,6 +1903,12 @@ function bind(){
   $$('#calc .k').forEach(b => {
     b.addEventListener('click', () => { try{ calcKey(b.dataset.k); }catch(e){} });
   });
+  const sciBtn = $('#sciToggle');
+  if(sciBtn) sciBtn.onclick = (e) => {
+    e.stopPropagation();
+    const pad = $('#sciPad');
+    if(pad) pad.hidden = !pad.hidden;
+  };
 
   // 键盘（电脑上调试用）
   addEventListener('keydown', e => {
@@ -1764,8 +1928,28 @@ function bind(){
 
   // 聊天
   $('#btnGear').onclick = () => openSetup(false);
-  $('#btnEmoji').onclick = () => { openEmoji(); $('#btnEmoji').classList.toggle('on', !$('#emojiPanel').hidden); };
-  $('#btnPic').onclick = () => pickAndSendImage();
+  const closeMore = () => { const p = $('#morePanel'); if(p) p.hidden = true; };
+  $('#btnEmoji').onclick = () => {
+    emoTab = 'emo';
+    if(!$('#emojiPanel').hidden){ closeEmoji(); }
+    else { closeMore(); openEmoji(true); }
+  };
+  $('#btnPanels').onclick = () => { emoTab = 'stk'; closeMore(); openEmoji(true); };
+  $('#btnMore').onclick = () => {
+    const p = $('#morePanel');
+    if(!p) return;
+    const willOpen = p.hidden;
+    closeEmoji();
+    p.hidden = !willOpen;
+  };
+  $('#btnPic').onclick = () => { closeMore(); pickAndSendImage(); };
+  $('#btnWall').onclick = () => { closeMore(); openSetup(false); };
+  $('#btnGear2').onclick = () => { closeMore(); openSetup(false); };
+  $('#btnClear2').onclick = () => {
+    closeMore();
+    if(!confirm('清空全部聊天记录？只清你手机上的。')) return;
+    cfg.msgs = []; saveMsgs(); renderMsgs(); toast('已清空');
+  };
   $('#actSheet').onclick = e => { if(e.target.id === 'actSheet') $('#actSheet').hidden = true; };
 
   $('#sendBtn').onclick = sendText;
@@ -1856,6 +2040,14 @@ function bind(){
     if(!$('#sheet').hidden){ $('#sheet').hidden = true; keepInChat(); return; }
     if(!$('#emojiPanel').hidden){ closeEmoji(); keepInChat(); return; }
     if(V.view === 'chat') panic();
+  });
+
+  // 浏览器一切页面/返回就会退出全屏，这里补回来
+  addEventListener('popstate', () => {
+    if(cfg.fullscreen) setTimeout(() => tryFullscreen(true), 150);
+  });
+  document.addEventListener('fullscreenchange', () => {
+    if(!document.fullscreenElement && cfg.fullscreen && V.view === 'chat') lockPortrait();
   });
 
   addEventListener('resize', () => placeOrb(false));

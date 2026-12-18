@@ -1,0 +1,11 @@
+{
+  "name": "calc-push",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/worker.js --bundle --format=esm --outfile=dist/worker.js --platform=neutral --target=es2022",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": { "@block65/webcrypto-web-push": "^2.0.0" },
+  "devDependencies": { "esbuild": "^0.25.0", "wrangler": "^4.0.0" }
+}

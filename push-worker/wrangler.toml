@@ -1,0 +1,11 @@
+name = "calc-push"
+main = "dist/worker.js"
+compatibility_date = "2024-11-01"
+
+# 订阅信息存这里（免费额度：每天 10 万次读、1000 次写，够用）
+[[kv_namespaces]]
+binding = "SUBS"
+id = "TO_BE_FILLED"
+
+[vars]
+VAPID_SUBJECT = "mailto:you@example.com"

@@ -182,6 +182,11 @@ input,textarea{font:inherit}
   padding:10px 0;border-radius:14px;background:#f6f7fa;color:#4a5462}
 .mp-btn span{font-size:12px;color:#7c8797}
 .mp-btn:active{background:#eaeef5}
+.disc-body{font-size:13px;line-height:1.75;color:#46505e;max-height:46vh;overflow-y:auto;
+  margin:10px 0 14px;-webkit-overflow-scrolling:touch}
+.disc-body p{margin:0 0 8px}
+.disc-body b{color:#1b2129}
+.disc-body .em{color:#d33;font-weight:600}
 .cbtn{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:21px;flex:none;color:#4a5462}
 .cbtn:active{background:rgba(0,0,0,.06)}
 .cbtn.on{background:#e8eef7;color:var(--accent2)}
@@ -360,6 +365,25 @@ body.kb-open .composer{padding-bottom:8px}
   <div class="sheet-in" id="actIn"></div>
 </div>
 
+<!-- 使用须知与免责声明 -->
+<div class="sheet" id="discSheet" hidden>
+  <div class="sheet-in" id="discIn">
+    <h3>使用须知与免责声明</h3>
+    <div class="disc-body" id="discBody">
+      <p>本软件是一个开源的、伪装成计算器界面的网页通讯工具。使用前请阅读：</p>
+      <p>1. <b>仅限合法用途。</b><span class="em">严禁将本软件用于任何违法犯罪活动</span>，包括但不限于：诈骗、赌博、传播违法或有害信息、侵犯他人隐私、骚扰、跟踪、敲诈勒索，或任何违反当地法律法规的行为。</p>
+      <p>2. <b>责任自负。</b>你发送的一切内容、你使用本软件的方式，由你本人承担全部责任，开发者不对任何用户行为负责。</p>
+      <p>3. <b>口令即身份。</b>本软件没有账号体系，持有相同口令的人会进入同一会话。请妥善保管口令，不要告诉不信任的人。</p>
+      <p>4. <b>端到端加密不等于绝对安全。</b>消息在本地加密后经第三方公共 MQTT 服务器转发，服务器只能看到密文与频道名。请勿通过本软件传输依法禁止传输的内容。</p>
+      <p>5. <b>无任何担保。</b>本软件按「现状」提供，不附带任何明示或暗示的担保。开发者不对因使用或无法使用本软件造成的任何直接或间接损失负责。</p>
+      <p>6. <b>未成年人</b>应在法定监护人知情并同意的前提下使用本软件。</p>
+      <p>点击「我已阅读并同意」即表示你已阅读并同意以上全部内容；如不同意，请立即停止使用。</p>
+    </div>
+    <button class="btn" id="discAgree">我已阅读并同意</button>
+    <button class="btn ghost" id="discClose" style="margin-top:8px">不同意，返回计算器</button>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <script src="mqtt.min.js"></script>
@@ -431,13 +455,14 @@ const cfg = {
   remark:     LS.get('remark', ''),
   pushUrl:    LS.get('pushUrl', ''),
   pushOn:     LS.get('pushOn', false),
+  agreed:     LS.get('agreed', false),
   msgs:     LS.get('msgs', [])
 };
 // 一次性迁移：旧版默认「一切后台就变计算器」，太累。改成默认关，只靠悬浮球。
 if(!LS.get('mig-ah2', false)){ cfg.autoHide = false; LS.set('autoHide', false); LS.set('mig-ah2', true); }
 
 function saveCfg(keys){
-  (keys||['secret','pass','me','peer','broker','decoy','autoHide','vib','notify','avatar','peerAvatar','stk','wall','fullscreen','remark','pushUrl','pushOn']).forEach(k=>LS.set(k,cfg[k]));
+  (keys||['secret','pass','me','peer','broker','decoy','autoHide','vib','notify','avatar','peerAvatar','stk','wall','fullscreen','remark','pushUrl','pushOn','agreed']).forEach(k=>LS.set(k,cfg[k]));
 }
 
 /* =========================================================
@@ -943,9 +968,32 @@ function showChat(){
   if(!V.pushed){ V.pushed = true; try { history.pushState({ chat:1 }, ''); } catch(e){} }
 }
 
+let discCallback = null;
+function openDisclaimer(onAgreed){
+  const el = $('#discSheet');
+  if(!el) return;
+  discCallback = onAgreed || null;
+  const body = $('#discBody');
+  if(body) body.scrollTop = 0;
+  el.hidden = false;
+  $('#discAgree').onclick = () => {
+    cfg.agreed = true;
+    saveCfg(['agreed']);
+    el.hidden = true;
+    const cb = discCallback; discCallback = null;
+    if(cb) cb();
+  };
+  $('#discClose').onclick = () => {
+    el.hidden = true;
+    discCallback = null;
+    calcReset();
+  };
+}
+
 async function unlock(){
   calcReset();                       // 先清屏，别把暗号留在计算器上
   try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
+  if(!cfg.agreed){ openDisclaimer(() => unlock()); return; }
   if(!cfg.pass || !cfg.me){
     openSetup(true);
     return;
@@ -1121,7 +1169,7 @@ function renderMsgs(){
     lastDay = d;
     return sep + bubbleHTML(m);
   });
-  box.innerHTML = parts.join('') || '<div class="notice">配对成功后，这里就是你们的小窝 🐟</div>';
+  box.innerHTML = parts.join('') || '<div class="notice">配对成功后，这里就可以开始聊天了</div>';
   applyWall();
   const n = $('#peerName');
   if(n) n.textContent = displayName();
@@ -1970,6 +2018,7 @@ function openSetup(first){
       <input type="text" id="fBroker" value="${esc(cfg.broker)}" placeholder="${BROKERS[0]}（留空自动选）">
     </div>
 
+    <button class="btn ghost" id="fDisc" style="margin-bottom:8px">免责声明 / 使用须知</button>
     <button class="btn" id="fSave">${paired ? '保存' : '开始'}</button>
     <button class="btn ghost" id="fClose" style="margin-top:8px">取消</button>
     ${paired ? '<div class="sec-t">记录</div><button class="btn ghost" id="fClear">清空聊天记录（不解除配对）</button>' : ''}
@@ -2085,6 +2134,9 @@ function openSetup(first){
     cfg.pass = ''; cfg.msgs = []; cfg.peer = '';
     try { location.reload(); } catch(e){}
   };
+
+  const discBtn = $('#fDisc');
+  if(discBtn) discBtn.onclick = () => openDisclaimer(null);
 
   const instBtn = $('#fInstall');
   if(instBtn) instBtn.onclick = async () => {

@@ -1,0 +1,7 @@
+{
+  "name": "calc-chat-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node e2e.mjs" },
+  "dependencies": { "jsdom": "^31.0.0", "mqtt": "^5.0.0" }
+}

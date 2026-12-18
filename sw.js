@@ -1,5 +1,5 @@
 /* 计算器 App 的离线缓存 / 可安装支持 */
-const CACHE = 'calc-v9';
+const CACHE = 'calc-v10';
 const ASSETS = ['./', './index.html', './mqtt.min.js', './manifest.json', './icon-192.png', './icon-180.png'];
 
 self.addEventListener('install', e => {
